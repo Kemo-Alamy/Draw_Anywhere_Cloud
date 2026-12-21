@@ -26,6 +26,7 @@ class HsvColorPickerView @JvmOverloads constructor(
     private var wheelBitmap: Bitmap? = null
 
     private val SELECTOR_R = 11f
+    private var isTrackingWheel = false
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -105,11 +106,42 @@ class HsvColorPickerView @JvmOverloads constructor(
     // ─── Touch ───────────────────────────────────────────────────────────────
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked != MotionEvent.ACTION_DOWN &&
-            event.actionMasked != MotionEvent.ACTION_MOVE) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val dx   = event.x - centerX
+                val dy   = event.y - centerY
+                val dist = sqrt(dx * dx + dy * dy)
+                if (dist > radius) {
+                    // اللمسة بدأت برا الدايرة: سيبها لصفحة الإعدادات (سحب/تقليب الصفحات)
+                    isTrackingWheel = false
+                    return false
+                }
+                // اللمسة بدأت جوه الدايرة: امنع الـ ViewPager من سرقة السحب بعد كده
+                isTrackingWheel = true
+                parent?.requestDisallowInterceptTouchEvent(true)
+                updateColorFromTouch(event.x, event.y)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!isTrackingWheel) return false
+                updateColorFromTouch(event.x, event.y)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (isTrackingWheel) {
+                    isTrackingWheel = false
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    return true
+                }
+                return false
+            }
+            else -> return false
+        }
+    }
 
-        val dx        = event.x - centerX
-        val dy        = event.y - centerY
+    private fun updateColorFromTouch(x: Float, y: Float) {
+        val dx        = x - centerX
+        val dy        = y - centerY
         val dist      = sqrt(dx * dx + dy * dy)
         val clampDist = dist.coerceAtMost(radius)
 
@@ -124,7 +156,6 @@ class HsvColorPickerView @JvmOverloads constructor(
 
         onColorChanged?.invoke(getSelectedColor())
         invalidate()
-        return true
     }
 
     // ─── Public API ───────────────────────────────────────────────────────────
