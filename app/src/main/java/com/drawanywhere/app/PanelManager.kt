@@ -216,7 +216,7 @@ class PanelManager(
 
         picker?.setColor(state.color)
         tvHex?.text = toHex(state.color)
-        picker?.onColorChanged = { color -> tvHex?.text = toHex(color) }
+        picker?.onColorChanged = { color -> tvHex?.text = toHex(color); applySharedColor(color) }
 
         val hsv = FloatArray(3)
         Color.colorToHSV(state.color, hsv)
@@ -340,7 +340,7 @@ class PanelManager(
 
         picker?.setColor(drawingCanvas.currentColor)
         tvHex?.text = toHex(drawingCanvas.currentColor)
-        picker?.onColorChanged = { color -> tvHex?.text = toHex(color) }
+        picker?.onColorChanged = { color -> tvHex?.text = toHex(color); applySharedColor(color) }
 
         val hsv = FloatArray(3)
         Color.colorToHSV(drawingCanvas.currentColor, hsv)
