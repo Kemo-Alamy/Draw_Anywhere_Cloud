@@ -17,6 +17,10 @@ enum class DrawingTool(val displayName: String) {
     LASSO("Lasso"),
     RECTANGLE("Rectangle"),
     ELLIPSE("Ellipse"),
+    LINE("Line"),
+    ARROW("Arrow"),
+    TRIANGLE("Triangle"),
+    STAR("Star"),
     STROKE_ERASER("Stroke Eraser"),
     PIXEL_ERASER("Pixel Eraser")
 }

@@ -31,13 +31,28 @@ class AppPreferences(context: Context) {
         private const val KEY_WIDTH_RECTANGLE   = "width_rectangle"
         private const val KEY_WIDTH_ELLIPSE     = "width_ellipse"
         private const val KEY_WIDTH_ERASER      = "width_eraser"
+        private const val KEY_WIDTH_LINE        = "width_line"
+        private const val KEY_WIDTH_ARROW       = "width_arrow"
+        private const val KEY_WIDTH_TRIANGLE    = "width_triangle"
+        private const val KEY_WIDTH_STAR        = "width_star"
 
         private const val KEY_ALPHA_HIGHLIGHTER = "alpha_highlighter"
         private const val KEY_ALPHA_RECTANGLE   = "alpha_rectangle"
         private const val KEY_ALPHA_ELLIPSE     = "alpha_ellipse"
         private const val KEY_ALPHA_LASSO       = "alpha_lasso"
+        private const val KEY_ALPHA_ARROW       = "alpha_arrow"
+        private const val KEY_ALPHA_TRIANGLE    = "alpha_triangle"
+        private const val KEY_ALPHA_STAR        = "alpha_star"
 
         private const val KEY_LINE_STYLE_PEN    = "line_style_pen"
+
+        // ✅ إعدادات ميزة الستارة (Curtain)
+        private const val KEY_CURTAIN_BORDER_ON   = "curtain_border_on"
+        private const val KEY_CURTAIN_BORDER_W    = "curtain_border_width"
+        private const val KEY_CURTAIN_FILL_COLOR  = "curtain_fill_color"
+        private const val KEY_CURTAIN_PDF_BG      = "curtain_pdf_bg_color"
+        private const val KEY_CURTAIN_TOP         = "curtain_top"
+        private const val KEY_CURTAIN_HEIGHT      = "curtain_height"
     }
 
     var toolbarOrientation: ToolbarOrientation
@@ -96,6 +111,16 @@ class AppPreferences(context: Context) {
         )
         DrawingTool.STROKE_ERASER, DrawingTool.PIXEL_ERASER ->
             ToolState(Color.TRANSPARENT, floatBits(KEY_WIDTH_ERASER, 24f), 255, LineStyle.SOLID)
+        DrawingTool.LINE -> ToolState(globalPenColor, floatBits(KEY_WIDTH_LINE, 5f), 255, LineStyle.SOLID)
+        DrawingTool.ARROW -> ToolState(
+            globalPenColor, floatBits(KEY_WIDTH_ARROW, 6f), prefs.getInt(KEY_ALPHA_ARROW, 255), LineStyle.DASHED
+        )
+        DrawingTool.TRIANGLE -> ToolState(
+            globalPenColor, floatBits(KEY_WIDTH_TRIANGLE, 5f), prefs.getInt(KEY_ALPHA_TRIANGLE, 255), LineStyle.SOLID
+        )
+        DrawingTool.STAR -> ToolState(
+            globalPenColor, floatBits(KEY_WIDTH_STAR, 5f), prefs.getInt(KEY_ALPHA_STAR, 255), LineStyle.SOLID
+        )
     }
 
     fun saveToolState(tool: DrawingTool, state: ToolState) {
@@ -132,6 +157,25 @@ class AppPreferences(context: Context) {
             }
             DrawingTool.STROKE_ERASER, DrawingTool.PIXEL_ERASER ->
                 e.putInt(KEY_WIDTH_ERASER, state.strokeWidth.toRawBits())
+            DrawingTool.LINE -> {
+                globalPenColor = state.color
+                e.putInt(KEY_WIDTH_LINE, state.strokeWidth.toRawBits())
+            }
+            DrawingTool.ARROW -> {
+                globalPenColor = state.color
+                e.putInt(KEY_WIDTH_ARROW, state.strokeWidth.toRawBits())
+                e.putInt(KEY_ALPHA_ARROW, state.opacity)
+            }
+            DrawingTool.TRIANGLE -> {
+                globalPenColor = state.color
+                e.putInt(KEY_WIDTH_TRIANGLE, state.strokeWidth.toRawBits())
+                e.putInt(KEY_ALPHA_TRIANGLE, state.opacity)
+            }
+            DrawingTool.STAR -> {
+                globalPenColor = state.color
+                e.putInt(KEY_WIDTH_STAR, state.strokeWidth.toRawBits())
+                e.putInt(KEY_ALPHA_STAR, state.opacity)
+            }
         }
         e.apply()
     }
@@ -140,4 +184,30 @@ class AppPreferences(context: Context) {
     fun updateGlobalPenColor(color: Int) {
         globalPenColor = color
     }
+
+    // ─── إعدادات الستارة (Curtain) ─────────────────────────────────────────────
+
+    var curtainBorderEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CURTAIN_BORDER_ON, true)
+        set(v) = prefs.edit().putBoolean(KEY_CURTAIN_BORDER_ON, v).apply()
+
+    var curtainBorderWidth: Float
+        get() = floatBits(KEY_CURTAIN_BORDER_W, 3f)
+        set(v) = prefs.edit().putInt(KEY_CURTAIN_BORDER_W, v.toRawBits()).apply()
+
+    var curtainFillColor: Int
+        get() = prefs.getInt(KEY_CURTAIN_FILL_COLOR, Color.parseColor("#33FFFFFF"))
+        set(v) = prefs.edit().putInt(KEY_CURTAIN_FILL_COLOR, v).apply()
+
+    var curtainPdfBgColor: Int
+        get() = prefs.getInt(KEY_CURTAIN_PDF_BG, Color.WHITE)
+        set(v) = prefs.edit().putInt(KEY_CURTAIN_PDF_BG, v).apply()
+
+    var curtainTop: Float
+        get() = floatBits(KEY_CURTAIN_TOP, 300f)
+        set(v) = prefs.edit().putInt(KEY_CURTAIN_TOP, v.toRawBits()).apply()
+
+    var curtainHeight: Float
+        get() = floatBits(KEY_CURTAIN_HEIGHT, 500f)
+        set(v) = prefs.edit().putInt(KEY_CURTAIN_HEIGHT, v.toRawBits()).apply()
 }

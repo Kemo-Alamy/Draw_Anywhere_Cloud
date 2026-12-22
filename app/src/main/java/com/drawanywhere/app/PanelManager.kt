@@ -78,15 +78,18 @@ class PanelManager(
         panelViews[PanelType.TOOLS] = v
         val pager = v.findViewById<ViewPager2>(R.id.tools_pager)
         val dot0 = v.findViewById<View>(R.id.tools_dot_0); val dot1 = v.findViewById<View>(R.id.tools_dot_1)
+        val dot2 = v.findViewById<View>(R.id.tools_dot_2)
         val adapter = ToolsListPagerAdapter(
             onPage1Ready = { page -> bindToolsListPage(page) },
-            onPage2Ready = { page -> bindToolsListPage(page) }
+            onPage2Ready = { page -> bindToolsListPage(page) },
+            onPage3Ready = { page -> bindToolsListPage(page) }
         )
         pager?.adapter = adapter; pager?.offscreenPageLimit = 2
         pager?.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 dot0?.setBackgroundResource(if (position == 0) R.drawable.bg_dot_active else R.drawable.bg_dot_inactive)
                 dot1?.setBackgroundResource(if (position == 1) R.drawable.bg_dot_active else R.drawable.bg_dot_inactive)
+                dot2?.setBackgroundResource(if (position == 2) R.drawable.bg_dot_active else R.drawable.bg_dot_inactive)
             }
         })
         addPanel(v, PanelType.TOOLS, anchorTo = PanelAnchor.TOOLS_BUTTON)
@@ -104,7 +107,11 @@ class PanelManager(
             DrawingTool.BRUSH         to R.id.tool_brush,
             DrawingTool.HIGHLIGHTER   to R.id.tool_highlighter,
             DrawingTool.CALLIGRAPHY   to R.id.tool_calligraphy,
-            DrawingTool.LASSO         to R.id.tool_lasso
+            DrawingTool.LASSO         to R.id.tool_lasso,
+            DrawingTool.LINE          to R.id.tool_line,
+            DrawingTool.ARROW         to R.id.tool_arrow,
+            DrawingTool.TRIANGLE      to R.id.tool_triangle,
+            DrawingTool.STAR          to R.id.tool_star
         )
         for ((tool, id) in toolButtons) {
             val btn = page.findViewById<TextView>(id) ?: continue

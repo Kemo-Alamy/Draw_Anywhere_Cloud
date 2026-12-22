@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users can only READ their own profile. All writes go through server API routes (Admin SDK).
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // OTP codes and rate limits are server-only.
+    match /otps/{id} { allow read, write: if false; }
+    match /rate/{id} { allow read, write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

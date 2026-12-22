@@ -18,6 +18,10 @@
     <string name="tool_ellipse">Ellipse</string>
     <string name="tool_stroke_eraser">Stroke Eraser</string>
     <string name="tool_pixel_eraser">Pixel Eraser</string>
+    <string name="tool_line">Line</string>
+    <string name="tool_arrow">Arrow</string>
+    <string name="tool_triangle">Triangle</string>
+    <string name="tool_star">Star</string>
 
     <string name="panel_color">Color</string>
     <string name="panel_tool_controls">Tool controls</string>
@@ -50,6 +54,7 @@
     <string name="cd_btn_undo">Undo last stroke</string>
     <string name="cd_btn_clear">Clear canvas</string>
     <string name="cd_btn_image">Add image from gallery</string>
+    <string name="cd_btn_curtain">Toggle selection curtain</string>
     <string name="cd_btn_tools">Select drawing tool</string>
     <string name="cd_btn_settings">Open settings</string>
     <string name="cd_color_dot">Current drawing color</string>

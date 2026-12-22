@@ -149,6 +149,19 @@
                     android:contentDescription="@string/cd_btn_image" />
 
                 <ImageView
+                    android:id="@+id/btn_curtain"
+                    android:layout_width="50dp"
+                    android:layout_height="50dp"
+                    android:padding="11dp"
+                    android:src="@drawable/ic_curtain"
+                    android:tint="@color/toolbar_icon_default"
+                    android:scaleType="fitCenter"
+                    android:background="@android:color/transparent"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:contentDescription="@string/cd_btn_curtain" />
+
+                <ImageView
                     android:id="@+id/btn_finger"
                     android:layout_width="50dp"
                     android:layout_height="50dp"

@@ -30,6 +30,8 @@ class DrawingCanvas(context: Context) : View(context) {
     private var lassoStartY      = 0f
     private var shapeStartX      = 0f
     private var shapeStartY      = 0f
+    private var shapeEndX        = 0f
+    private var shapeEndY        = 0f
     private val shapePreviewRect = RectF()
     private var prevX            = 0f
     private var prevY            = 0f
@@ -159,6 +161,10 @@ class DrawingCanvas(context: Context) : View(context) {
         when (s.tool) {
             DrawingTool.RECTANGLE     -> { configPlainPaint(strokePaint, s); s.rect?.let { cvs.drawRect(it, strokePaint) } }
             DrawingTool.ELLIPSE       -> { configPlainPaint(strokePaint, s); s.rect?.let { cvs.drawOval(it, strokePaint) } }
+            DrawingTool.LINE, DrawingTool.TRIANGLE, DrawingTool.STAR -> {
+                configPlainPaint(strokePaint, s); cvs.drawPath(s.path, strokePaint)
+            }
+            DrawingTool.ARROW -> drawArrow(cvs, s)
             DrawingTool.PIXEL_ERASER  -> { eraserPaint.strokeWidth = s.strokeWidth; cvs.drawPath(s.path, eraserPaint) }
             DrawingTool.STROKE_ERASER, DrawingTool.LASER -> {}
             DrawingTool.PEN           -> drawFinePen(cvs, s.path, s)
@@ -274,6 +280,92 @@ class DrawingCanvas(context: Context) : View(context) {
         }
     }
 
+    // ─── أشكال جديدة: خط / سهم / مثلث / نجمة ───────────────────────────────────
+
+    private fun buildLinePath(x0: Float, y0: Float, x1: Float, y1: Float): Path =
+        Path().apply { moveTo(x0, y0); lineTo(x1, y1) }
+
+    private fun buildTrianglePath(rect: RectF): Path = Path().apply {
+        moveTo(rect.centerX(), rect.top)
+        lineTo(rect.right, rect.bottom)
+        lineTo(rect.left, rect.bottom)
+        close()
+    }
+
+    private fun buildStarPath(rect: RectF): Path {
+        val cx = rect.centerX(); val cy = rect.centerY()
+        val outerR = min(rect.width(), rect.height()) / 2f
+        val innerR = outerR * 0.42f
+        val path = Path()
+        for (i in 0 until 10) {
+            val r = if (i % 2 == 0) outerR else innerR
+            val angle = Math.toRadians((-90 + i * 36).toDouble())
+            val px = cx + (r * cos(angle)).toFloat()
+            val py = cy + (r * sin(angle)).toFloat()
+            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+        return path
+    }
+
+    /** ✅ السهم: خط متقطع بيتبع مسار الإصبع + رأس سهم مثلث عند نقطة الرفع */
+    private fun drawArrow(cvs: Canvas, s: StrokeData) {
+        strokePaint.apply {
+            color = s.color; alpha = s.opacity; strokeWidth = s.strokeWidth
+            xfermode = null; maskFilter = null
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; style = Paint.Style.STROKE
+        }
+        applyLineStyle(strokePaint, LineStyle.DASHED, s.strokeWidth)
+        cvs.drawPath(s.path, strokePaint)
+        strokePaint.pathEffect = null
+
+        val pts = s.rawPoints
+        if (pts != null && pts.size >= 2) {
+            val end = pts.last()
+            val prev = pts[pts.size - 2]
+            val angle = atan2((end.y - prev.y).toDouble(), (end.x - prev.x).toDouble()).toFloat()
+            val headLen = (s.strokeWidth * 3.2f).coerceIn(14f, 40f)
+            val headAngle = Math.toRadians(28.0).toFloat()
+            val x1 = end.x - headLen * cos(angle - headAngle)
+            val y1 = end.y - headLen * sin(angle - headAngle)
+            val x2 = end.x - headLen * cos(angle + headAngle)
+            val y2 = end.y - headLen * sin(angle + headAngle)
+            val headPath = Path().apply { moveTo(end.x, end.y); lineTo(x1, y1); lineTo(x2, y2); close() }
+            fillPaint.color = s.color; fillPaint.alpha = s.opacity
+            cvs.drawPath(headPath, fillPaint)
+        }
+    }
+
+    // ─── دعم ميزة الستارة (Curtain) ─────────────────────────────────────────────
+
+    /** ✅ بترجع نسخة من البيتماب المرسوم (بدون الصور أو خطوط الليزر) عشان الستارة تقص منها وتصدرها PDF */
+    fun snapshotForCurtain(rect: RectF): Bitmap? {
+        val bmp = offBmp ?: return null
+        val left = rect.left.toInt().coerceIn(0, bmp.width)
+        val top = rect.top.toInt().coerceIn(0, bmp.height)
+        val right = rect.right.toInt().coerceIn(left, bmp.width)
+        val bottom = rect.bottom.toInt().coerceIn(top, bmp.height)
+        val w = (right - left).coerceAtLeast(1)
+        val h = (bottom - top).coerceAtLeast(1)
+        return try { Bitmap.createBitmap(bmp, left, top, w, h) } catch (e: Exception) { null }
+    }
+
+    /** ✅ بتمسح كل الأشكال اللي جوه مربع الستارة بس (مش الشاشة كلها) */
+    fun deleteStrokesIntersectingRect(rect: RectF) {
+        var changed = false
+        val iter = strokes.iterator()
+        val bounds = RectF()
+        while (iter.hasNext()) {
+            val s = iter.next()
+            if (s.rect != null) bounds.set(s.rect) else s.path.computeBounds(bounds, true)
+            if (RectF.intersects(bounds, rect)) { iter.remove(); changed = true }
+        }
+        if (changed) {
+            redoStack.clear(); rebuildOffscreen(); invalidate()
+            onContentChanged?.invoke(hasContent()); onRedoStateChanged?.invoke(false)
+        }
+    }
+
     // ─── onDraw ───────────────────────────────────────────────────────────────
 
     override fun onDraw(canvas: Canvas) {
@@ -327,6 +419,28 @@ class DrawingCanvas(context: Context) : View(context) {
                     strokePaint.apply { color = currentColor; alpha = currentOpacity; strokeWidth = currentStrokeWidth
                         xfermode = null; maskFilter = null; pathEffect = null; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
                     canvas.drawOval(shapePreviewRect, strokePaint)
+                }
+                DrawingTool.LINE -> {
+                    strokePaint.apply { color = currentColor; alpha = currentOpacity; strokeWidth = currentStrokeWidth
+                        xfermode = null; maskFilter = null; pathEffect = null; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
+                    canvas.drawLine(shapeStartX, shapeStartY, shapeEndX, shapeEndY, strokePaint)
+                }
+                DrawingTool.TRIANGLE -> {
+                    strokePaint.apply { color = currentColor; alpha = currentOpacity; strokeWidth = currentStrokeWidth
+                        xfermode = null; maskFilter = null; pathEffect = null; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
+                    canvas.drawPath(buildTrianglePath(shapePreviewRect), strokePaint)
+                }
+                DrawingTool.STAR -> {
+                    strokePaint.apply { color = currentColor; alpha = currentOpacity; strokeWidth = currentStrokeWidth
+                        xfermode = null; maskFilter = null; pathEffect = null; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
+                    canvas.drawPath(buildStarPath(shapePreviewRect), strokePaint)
+                }
+                DrawingTool.ARROW -> {
+                    strokePaint.apply { color = currentColor; alpha = currentOpacity; strokeWidth = currentStrokeWidth
+                        xfermode = null; maskFilter = null; strokeCap = Paint.Cap.ROUND; style = Paint.Style.STROKE }
+                    applyLineStyle(strokePaint, LineStyle.DASHED, currentStrokeWidth)
+                    canvas.drawPath(path, strokePaint)
+                    strokePaint.pathEffect = null
                 }
                 DrawingTool.PIXEL_ERASER  -> {}
                 DrawingTool.STROKE_ERASER -> {}
@@ -425,8 +539,10 @@ class DrawingCanvas(context: Context) : View(context) {
                     cvs.drawCircle(x, y, currentStrokeWidth / 2f, eraserPaint)
                 }
             }
-            DrawingTool.RECTANGLE, DrawingTool.ELLIPSE -> {
-                shapeStartX = x; shapeStartY = y; shapePreviewRect.set(x, y, x, y); activePath = Path()
+            DrawingTool.RECTANGLE, DrawingTool.ELLIPSE,
+            DrawingTool.LINE, DrawingTool.TRIANGLE, DrawingTool.STAR -> {
+                shapeStartX = x; shapeStartY = y; shapeEndX = x; shapeEndY = y
+                shapePreviewRect.set(x, y, x, y); activePath = Path()
             }
             DrawingTool.LASSO -> { lassoStartX = x; lassoStartY = y; activePath = Path().apply { moveTo(x, y) } }
             else -> activePath = Path().apply { moveTo(x, y) }
@@ -454,7 +570,8 @@ class DrawingCanvas(context: Context) : View(context) {
                 }
                 prevX = x; prevY = y
             }
-            DrawingTool.RECTANGLE, DrawingTool.ELLIPSE ->
+            DrawingTool.LINE -> { shapeEndX = x; shapeEndY = y }
+            DrawingTool.RECTANGLE, DrawingTool.ELLIPSE, DrawingTool.TRIANGLE, DrawingTool.STAR ->
                 shapePreviewRect.set(min(shapeStartX, x), min(shapeStartY, y), max(shapeStartX, x), max(shapeStartY, y))
             else -> {
                 val p = activePath ?: return
@@ -483,6 +600,30 @@ class DrawingCanvas(context: Context) : View(context) {
             DrawingTool.RECTANGLE, DrawingTool.ELLIPSE -> {
                 if (path != null) {
                     val s = StrokeData(currentTool, path, currentColor, currentStrokeWidth, currentOpacity, rect = RectF(shapePreviewRect))
+                    strokes.add(s); redoStack.clear()
+                    offCvs?.let { commitStroke(it, s) }
+                    onContentChanged?.invoke(true); onRedoStateChanged?.invoke(false)
+                }
+            }
+            DrawingTool.LINE, DrawingTool.TRIANGLE, DrawingTool.STAR -> {
+                val rect = RectF(shapePreviewRect)
+                val shapePath = when (currentTool) {
+                    DrawingTool.LINE -> buildLinePath(shapeStartX, shapeStartY, shapeEndX, shapeEndY)
+                    DrawingTool.TRIANGLE -> buildTrianglePath(rect)
+                    else -> buildStarPath(rect)
+                }
+                val s = StrokeData(currentTool, shapePath, currentColor, currentStrokeWidth, currentOpacity, rect = rect)
+                strokes.add(s); redoStack.clear()
+                offCvs?.let { commitStroke(it, s) }
+                onContentChanged?.invoke(true); onRedoStateChanged?.invoke(false)
+            }
+            DrawingTool.ARROW -> {
+                if (path != null) {
+                    path.lineTo(x, y); rawPoints.add(PointF(x, y))
+                    val s = StrokeData(
+                        DrawingTool.ARROW, path, currentColor, currentStrokeWidth, currentOpacity,
+                        LineStyle.DASHED, rawPoints = ArrayList(rawPoints)
+                    )
                     strokes.add(s); redoStack.clear()
                     offCvs?.let { commitStroke(it, s) }
                     onContentChanged?.invoke(true); onRedoStateChanged?.invoke(false)

@@ -28,6 +28,7 @@ class DrawingService : Service() {
     internal lateinit var toolbarManager: ToolbarManager
     internal lateinit var panelManager:   PanelManager
     internal lateinit var appPreferences: AppPreferences
+    internal lateinit var curtainController: CurtainController
 
     override fun onCreate() {
         super.onCreate()
@@ -44,8 +45,11 @@ class DrawingService : Service() {
         toolbarManager = ToolbarManager(this, windowManager)
         panelManager   = PanelManager(this, windowManager)
 
+        curtainController = CurtainController(this, windowManager, drawingCanvas)
+
         toolbarManager.drawingCanvas = drawingCanvas
         toolbarManager.panelManager  = panelManager
+        toolbarManager.curtainController = curtainController
         panelManager.drawingCanvas   = drawingCanvas
         panelManager.toolbarManager  = toolbarManager
 
@@ -77,6 +81,7 @@ class DrawingService : Service() {
         isRunning = false
         try {
             if (::panelManager.isInitialized)   panelManager.dismissAll()
+            if (::curtainController.isInitialized) curtainController.destroy()
             if (::toolbarManager.isInitialized)  toolbarManager.destroy()
             if (::drawingCanvas.isInitialized)   windowManager.removeView(drawingCanvas)
         } catch (e: Exception) { e.printStackTrace() }

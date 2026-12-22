@@ -19,6 +19,7 @@ class ToolbarManager(
 ) {
     lateinit var drawingCanvas: DrawingCanvas
     lateinit var panelManager: PanelManager
+    lateinit var curtainController: CurtainController
 
     private var toolbarView:   View? = null
     private var toolbarParams: WindowManager.LayoutParams? = null
@@ -48,6 +49,10 @@ class ToolbarManager(
         DrawingTool.LASSO         to R.drawable.ic_lasso,
         DrawingTool.RECTANGLE     to R.drawable.ic_rectangle,
         DrawingTool.ELLIPSE       to R.drawable.ic_ellipse,
+        DrawingTool.LINE          to R.drawable.ic_line,
+        DrawingTool.ARROW         to R.drawable.ic_arrow_shape,
+        DrawingTool.TRIANGLE      to R.drawable.ic_triangle,
+        DrawingTool.STAR          to R.drawable.ic_star,
         DrawingTool.STROKE_ERASER to R.drawable.ic_stroke_eraser,
         DrawingTool.PIXEL_ERASER  to R.drawable.ic_pixel_eraser
     )
@@ -157,6 +162,11 @@ class ToolbarManager(
 
         view.findViewById<View>(R.id.btn_add_image)?.setOnClickListener {
             resetFadeTimer(); panelManager.dismissAll(); service.launchImagePicker()
+        }
+
+        // ✅ زرار تبديل ظهور/اختفاء الستارة
+        view.findViewById<View>(R.id.btn_curtain)?.setOnClickListener {
+            resetFadeTimer(); panelManager.dismissAll(); curtainController.toggle()
         }
 
         attachToolsButtonGestures(view)
