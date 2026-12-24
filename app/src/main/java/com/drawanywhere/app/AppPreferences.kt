@@ -201,7 +201,7 @@ class AppPreferences(context: Context) {
         set(v) = prefs.edit().putInt(KEY_CURTAIN_BORDER_W, v.toRawBits()).apply()
 
     var curtainFillColor: Int
-        get() = prefs.getInt(KEY_CURTAIN_FILL_COLOR, Color.parseColor("#33FFFFFF"))
+        get() = prefs.getInt(KEY_CURTAIN_FILL_COLOR, Color.WHITE)
         set(v) = prefs.edit().putInt(KEY_CURTAIN_FILL_COLOR, v).apply()
 
     var curtainPdfBgColor: Int
