@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Shelf from "./Shelf";
-import { useItems, Item, isApp } from "@/lib/items";
+import { useItems, Item, Ver, isApp } from "@/lib/items";
 import { useC } from "@/lib/content";
 import { useAuth } from "@/lib/auth";
 import { Icon } from "@/lib/icons";
@@ -78,17 +78,25 @@ function Engage({ it }: { it: Item }) {
   );
 }
 
-function Downloads({ it }: { it: Item }) {
+function Downloads({ it, ver }: { it: Item; ver: { idx: number | null; set: (n: number | null) => void } }) {
   const c = useC();
-  const vs = it.versions?.length ? it.versions : it.url ? [{ v: "", url: it.url, note: "" }] : [];
+  const vs: Ver[] = it.versions?.length ? it.versions : it.url ? [{ v: "", url: it.url, note: "" }] : [];
   if (!vs.length) return null;
+  const many = vs.length > 1;
   return (
     <div className="vers">
-      {[...vs].reverse().map((x, i) => (
-        <div key={i} className={"ver" + (i === 0 ? " latest" : "")}>
-          <a className={"dbtn" + (i === 0 ? " solid" : "")} href={x.url} target="_blank" rel="noopener noreferrer">
-            {c.download}{x.v ? ` ${c.ver} ${x.v}` : ""}
-          </a>
+      {vs.map((x, k) => ({ x, k })).reverse().map(({ x, k }, i) => (
+        <div key={k} className={"ver" + (i === 0 ? " latest" : "")}>
+          <div className="ver-row">
+            <a className={"dbtn" + (i === 0 ? " solid" : "")} href={x.url} target="_blank" rel="noopener noreferrer">
+              {c.download}{x.v ? ` ${c.ver} ${x.v}` : ""}
+            </a>
+            {many && (
+              <button className={"ver-eye" + ((ver.idx ?? vs.length - 1) === k ? " on" : "")} onClick={() => ver.set(k === vs.length - 1 ? null : ver.idx === k ? null : k)} aria-label={c.verInfo} title={c.verInfo}>
+                <Icon n="eye" size={22} />
+              </button>
+            )}
+          </div>
           <small>{i === 0 ? c.latestV : c.oldV}{x.note ? ` · ${x.note}` : ""}</small>
         </div>
       ))}
@@ -104,9 +112,9 @@ export default function Projects() {
       id="projects"
       items={items}
       theme="dark"
-      actions={(it) => (
+      actions={(it, _close, ver) => (
         <>
-          {!it.demo && (isApp(it.tag) ? <Downloads it={it} /> : it.url && <a className="dbtn" href={it.url} target="_blank" rel="noopener noreferrer">{c.visit}</a>)}
+          {!it.demo && (isApp(it.tag) ? <Downloads it={it} ver={ver} /> : it.url && <a className="dbtn" href={it.url} target="_blank" rel="noopener noreferrer">{c.visit}</a>)}
           <Engage it={it} />
         </>
       )}

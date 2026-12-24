@@ -42,6 +42,7 @@ class DrawingService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
 
         drawingCanvas  = DrawingCanvas(this)
+        drawingCanvas.setEraserTipShape(appPreferences.eraserTipSquare)
         toolbarManager = ToolbarManager(this, windowManager)
         panelManager   = PanelManager(this, windowManager)
 

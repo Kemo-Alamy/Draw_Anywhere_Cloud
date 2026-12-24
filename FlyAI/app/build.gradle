@@ -1,0 +1,97 @@
+import java.util.Properties
+import java.io.FileInputStream
+
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+// يقرأ المفاتيح من local.properties لو موجود محليًا (للتطوير على جهازك)
+def localProps = new Properties()
+def localPropsFile = rootProject.file("local.properties")
+if (localPropsFile.exists()) {
+    localProps.load(new FileInputStream(localPropsFile))
+}
+
+// يقرأ إعدادات التوقيع من keystore.properties محليًا، أو من متغيرات البيئة (GitHub Actions)
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file("keystore.properties")
+def hasKeystoreFile = keystorePropsFile.exists()
+if (hasKeystoreFile) {
+    keystoreProps.load(new FileInputStream(keystorePropsFile))
+}
+
+def geminiKey = System.getenv("GEMINI_API_KEY") ?: (localProps.getProperty("GEMINI_API_KEY") ?: "")
+def deepseekKey = System.getenv("DEEPSEEK_API_KEY") ?: (localProps.getProperty("DEEPSEEK_API_KEY") ?: "")
+def openaiKey = System.getenv("OPENAI_API_KEY") ?: (localProps.getProperty("OPENAI_API_KEY") ?: "")
+
+android {
+    namespace 'com.flyai.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.flyai.app"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+
+        buildConfigField "String", "GEMINI_API_KEY", "\"${geminiKey}\""
+        buildConfigField "String", "DEEPSEEK_API_KEY", "\"${deepseekKey}\""
+        buildConfigField "String", "OPENAI_API_KEY", "\"${openaiKey}\""
+    }
+
+    signingConfigs {
+        release {
+            if (hasKeystoreFile) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            } else if (System.getenv("KEYSTORE_PATH") != null) {
+                storeFile rootProject.file(System.getenv("KEYSTORE_PATH"))
+                storePassword System.getenv("KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KEY_ALIAS")
+                keyPassword System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasKeystoreFile || System.getenv("KEYSTORE_PATH") != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+        debug {
+            // في الديبج بنستخدم نفس المفاتيح عشان تقدر تجرب على جهازك مباشرة
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'com.google.android.material:material:1.12.0'
+    implementation 'androidx.cardview:cardview:1.0.0'
+    implementation 'androidx.activity:activity-ktx:1.9.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.3'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.json:json:20240303'
+}

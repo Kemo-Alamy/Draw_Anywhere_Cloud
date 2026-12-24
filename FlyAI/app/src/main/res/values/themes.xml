@@ -1,0 +1,15 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.FlyAI" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/fly_pink</item>
+        <item name="colorPrimaryVariant">@color/fly_orange</item>
+        <item name="colorSecondary">@color/fly_teal</item>
+        <item name="android:windowBackground">@color/fly_bg</item>
+    </style>
+
+    <style name="Theme.FlyAI.Transparent" parent="Theme.FlyAI">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

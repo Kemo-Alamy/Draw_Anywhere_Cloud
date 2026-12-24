@@ -53,7 +53,12 @@ class AppPreferences(context: Context) {
         private const val KEY_CURTAIN_PDF_BG      = "curtain_pdf_bg_color"
         private const val KEY_CURTAIN_TOP         = "curtain_top"
         private const val KEY_CURTAIN_HEIGHT      = "curtain_height"
+        private const val KEY_ERASER_SHAPE_SQUARE = "eraser_shape_square"
     }
+
+    var eraserTipSquare: Boolean
+        get() = prefs.getBoolean(KEY_ERASER_SHAPE_SQUARE, false)
+        set(v) = prefs.edit().putBoolean(KEY_ERASER_SHAPE_SQUARE, v).apply()
 
     var toolbarOrientation: ToolbarOrientation
         get() = ToolbarOrientation.valueOf(

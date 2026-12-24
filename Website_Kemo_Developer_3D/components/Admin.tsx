@@ -11,6 +11,8 @@ import { isApp } from "@/lib/items";
 type Tab = "project" | "product" | "about" | "messages" | "orders" | "socials" | "stats";
 type Row = Record<string, any>;
 const SESSION = "kemo_admin";
+type VerRow = { v: string; url: string; note: string; title: string; titleEn: string; sub: string; subEn: string; body: string; bodyEn: string };
+const EMPTY_V: VerRow = { v: "", url: "", note: "", title: "", titleEn: "", sub: "", subEn: "", body: "", bodyEn: "" };
 const EMPTY = { title: "", titleEn: "", sub: "", subEn: "", tag: "", tagEn: "", body: "", bodyEn: "", year: "", price: "", url: "", image: "" };
 
 export function AdminEye() {
@@ -132,7 +134,7 @@ function Items({ kind, call }: { kind: "project" | "product"; call: (p: string, 
   const [rows, setRows] = useState<Row[]>([]);
   const [f, setF] = useState<Row>(EMPTY);
   const [id, setId] = useState("");
-  const [vers, setVers] = useState<{ v: string; url: string; note: string }[]>([]);
+  const [vers, setVers] = useState<VerRow[]>([]);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -159,7 +161,7 @@ function Items({ kind, call }: { kind: "project" | "product"; call: (p: string, 
   useEffect(() => { load(); }, [load]);
 
   const set = (k: string, v: string) => setF((o) => ({ ...o, [k]: v }));
-  const edit = (r: Row) => { setId(r.id); setF({ ...EMPTY, ...r, price: r.price ?? "" }); setVers(Array.isArray(r.versions) ? r.versions.map((q: any) => ({ v: q.v || "", url: q.url || "", note: q.note || "" })) : []); setMsg(""); window.scrollTo(0, 0); };
+  const edit = (r: Row) => { setId(r.id); setF({ ...EMPTY, ...r, price: r.price ?? "" }); setVers(Array.isArray(r.versions) ? r.versions.map((q: any) => ({ ...EMPTY_V, ...q })) : []); setMsg(""); window.scrollTo(0, 0); };
   const fresh = () => { setId(""); setF(EMPTY); setVers([]); setMsg(""); };
 
   const upload = async (file: File) => {
@@ -173,8 +175,8 @@ function Items({ kind, call }: { kind: "project" | "product"; call: (p: string, 
       const r = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, { method: "POST", body: fd });
       const j = await r.json();
       if (!j.secure_url) return setMsg("فشل رفع الصورة.");
-      // light delivery: auto format/quality, max 900px wide
-      set("image", String(j.secure_url).replace("/upload/", "/upload/f_auto,q_auto,w_900/"));
+      // cut to the exact book-cover shape (474:900) around the subject, light and sharp
+      set("image", String(j.secure_url).replace("/upload/", "/upload/c_fill,g_auto,w_632,h_1200,f_auto,q_auto/"));
       setMsg("تم رفع الصورة.");
     } catch { setMsg("فشل رفع الصورة."); }
   };
@@ -222,17 +224,28 @@ function Items({ kind, call }: { kind: "project" | "product"; call: (p: string, 
         {kind === "project" && (isApp(f.tag) || isApp(f.tagEn)) && (
           <div className="adm-vers">
             <h4>إصدارات التطبيق</h4>
-            <p className="adm-c">أضف كل إصدار بترتيبه: <b>آخر واحد في القائمة هو "أحدث إصدار"</b> وباقي الإصدارات بتظهر كـ"إصدار قديم". لو مفيش إصدارات بيستخدم "رابط المشروع" فوق.</p>
-            {vers.map((x, i) => (
-              <div key={i} className="adm-ver">
-                <input dir="ltr" placeholder="1.0" value={x.v} onChange={(e) => setVers((o) => o.map((y, j) => (j === i ? { ...y, v: e.target.value } : y)))} />
-                <input dir="ltr" placeholder="https://رابط التحميل" value={x.url} onChange={(e) => setVers((o) => o.map((y, j) => (j === i ? { ...y, url: e.target.value } : y)))} />
-                <input placeholder="ملاحظة (اختياري)" value={x.note} onChange={(e) => setVers((o) => o.map((y, j) => (j === i ? { ...y, note: e.target.value } : y)))} />
-                <button className="d" onClick={() => setVers((o) => o.filter((_, j) => j !== i))}>حذف</button>
-                {i === vers.length - 1 && <em>أحدث إصدار</em>}
-              </div>
-            ))}
-            <button className="adm-btn ghost" onClick={() => setVers((o) => [...o, { v: "", url: "", note: "" }])}>+ إضافة إصدار جديد</button>
+            <p className="adm-c">كل إصدار له اسمه ومواصفاته الخاصة (بيبدأ فاضي). <b>آخر واحد في القائمة هو "أحدث إصدار"</b> وبيظهر نصه على الكارت، والباقي "إصدار قديم" وزائر الموقع يشوف نصه بزرار العين.</p>
+            {vers.map((x, i) => {
+              const pv = (k: keyof VerRow) => (e: { target: { value: string } }) => setVers((o) => o.map((y, j) => (j === i ? { ...y, [k]: e.target.value } : y)));
+              return (
+                <div key={i} className="adm-ver">
+                  <div className="adm-ver-top">
+                    <input dir="ltr" placeholder="1.0" value={x.v} onChange={pv("v")} />
+                    <input dir="ltr" placeholder="https://رابط التحميل" value={x.url} onChange={pv("url")} />
+                    <button className="d" onClick={() => setVers((o) => o.filter((_, j) => j !== i))}>حذف</button>
+                  </div>
+                  <input placeholder="اسم هذا الإصدار (عربي)" value={x.title} onChange={pv("title")} />
+                  <input dir="ltr" placeholder="Version name (English)" value={x.titleEn} onChange={pv("titleEn")} />
+                  <input placeholder="السطر الفرعي (عربي)" value={x.sub} onChange={pv("sub")} />
+                  <input dir="ltr" placeholder="Sub line (English)" value={x.subEn} onChange={pv("subEn")} />
+                  <textarea placeholder="مواصفات ووصف هذا الإصدار (عربي)" rows={3} value={x.body} onChange={pv("body")} />
+                  <textarea dir="ltr" placeholder="Details of this version (English)" rows={3} value={x.bodyEn} onChange={pv("bodyEn")} />
+                  <input placeholder="ملاحظة قصيرة (اختياري)" value={x.note} onChange={pv("note")} />
+                  {i === vers.length - 1 && <em>أحدث إصدار: اسمه ومواصفاته هما اللي بيظهروا على الكارت</em>}
+                </div>
+              );
+            })}
+            <button className="adm-btn ghost" onClick={() => setVers((o) => [...o, { ...EMPTY_V }])}>+ إضافة إصدار جديد</button>
           </div>
         )}
         {F("body", "الوصف (عربي)", false, true)}

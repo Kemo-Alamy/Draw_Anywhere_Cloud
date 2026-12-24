@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">Fly AI</string>
+    <string name="overlay_permission_needed">Fly AI محتاج صلاحية الظهور فوق التطبيقات الأخرى</string>
+    <string name="mic_permission_needed">Fly AI محتاج صلاحية الميكروفون عشان يسمعك</string>
+    <string name="grant_permission">اذهب للإعدادات</string>
+    <string name="start_bubble">تشغيل الأيقونة العائمة</string>
+    <string name="stop_bubble">إيقاف الأيقونة العائمة</string>
+    <string name="notification_channel_name">Fly AI شغّال</string>
+    <string name="notification_text">الأيقونة العائمة شغالة في الخلفية</string>
+    <string name="hint_ask_fly">اسأل Fly AI أي حاجة…</string>
+    <string name="btn_mic">تسجيل صوتي</string>
+    <string name="btn_send">إرسال</string>
+    <string name="thinking">بيفكر…</string>
+    <string name="accessibility_service_description">Fly AI بيستخدم الخدمة دي عشان ينفذ الأوامر اللي بتقولها بصوتك فعليًا على الشاشة - زي فتح تطبيق أو الدوس على زرار أو كتابة نص في خانة. من غير الصلاحية دي، Fly AI بيقدر بس يرد عليك بالكلام من غير ما ينفذ حاجة فعليًا.</string>
+</resources>

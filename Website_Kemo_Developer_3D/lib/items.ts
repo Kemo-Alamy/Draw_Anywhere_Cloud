@@ -2,10 +2,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "./i18n";
 
+export type Ver = { v: string; url: string; note?: string; title?: string; sub?: string; body?: string };
 export type Item = {
   id: string; title: string; sub: string; tag: string; year: string; body: string;
   image?: string; url?: string; price?: number; demo?: boolean;
-  versions?: { v: string; url: string; note?: string }[];
+  versions?: Ver[];
 };
 
 const DEMO = {
@@ -53,18 +54,27 @@ export function useItems(kind: "project" | "product"): Item[] {
   return useMemo(() => {
     if (!raw || !raw.length) return demoItems(kind, lang);
     const en = lang === "en";
-    return raw.map((x): Item => ({
-    id: x.id,
-    title: (en && x.titleEn) || x.title || "",
-    sub: (en && x.subEn) || x.sub || "",
-    tag: (en && x.tagEn) || x.tag || "",
-    year: String(x.year ?? ""),
-    body: (en && x.bodyEn) || x.body || "",
-    image: x.image,
-    url: x.url,
-    versions: Array.isArray(x.versions) ? x.versions : undefined,
-    price: typeof x.price === "number" ? x.price : undefined,
-    }));
+    return raw.map((x): Item => {
+      const versions: Ver[] | undefined = Array.isArray(x.versions) && x.versions.length
+        ? x.versions.map((q: any) => ({
+            v: q.v || "", url: q.url, note: q.note || "",
+            title: (en && q.titleEn) || q.title || "", sub: (en && q.subEn) || q.sub || "", body: (en && q.bodyEn) || q.body || "",
+          }))
+        : undefined;
+      const last = versions?.[versions.length - 1]; // the newest version's own text is what the card shows
+      return {
+        id: x.id,
+        title: last?.title || (en && x.titleEn) || x.title || "",
+        sub: last?.sub || (en && x.subEn) || x.sub || "",
+        tag: (en && x.tagEn) || x.tag || "",
+        year: String(x.year ?? ""),
+        body: last?.body || (en && x.bodyEn) || x.body || "",
+        image: x.image,
+        url: x.url,
+        versions,
+        price: typeof x.price === "number" ? x.price : undefined,
+      };
+    });
   }, [raw, lang, kind]);
 }
 

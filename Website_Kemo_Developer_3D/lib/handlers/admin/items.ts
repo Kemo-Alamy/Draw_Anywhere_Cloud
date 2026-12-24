@@ -65,7 +65,12 @@ export async function POST(req: NextRequest) {
     if (col === "projects") {
       // app versions: [{v, url, note}], oldest first; the last one is the latest release
       const vs = Array.isArray(x.versions) ? x.versions.slice(0, 30) : [];
-      doc.versions = vs.map((q: any) => ({ v: str(q?.v, 20), url: httpUrl(q?.url), note: str(q?.note, 80) })).filter((q: { url: string }) => q.url);
+      doc.versions = vs.map((q: any) => ({
+        v: str(q?.v, 20), url: httpUrl(q?.url), note: str(q?.note, 80),
+        // every version keeps its own name and details, so older ones can still be viewed as they were
+        title: str(q?.title, 80), titleEn: str(q?.titleEn, 80), sub: str(q?.sub, 100), subEn: str(q?.subEn, 100),
+        body: str(q?.body, 1200), bodyEn: str(q?.bodyEn, 1200),
+      })).filter((q: { url: string }) => q.url);
     }
     if (col === "products" && Number.isFinite(price) && price >= 0 && price < 10_000_000) doc.price = price;
     if (typeof b.id === "string" && b.id) {

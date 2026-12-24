@@ -563,11 +563,16 @@ html[dir="rtl"] .fld label { transform-origin: right; }
 .ver:not(.latest) .dbtn { height: 38px; font-size: 14px; opacity: .78; }
 .adm-vers { display: grid; gap: 10px; margin: 14px 0; padding: 14px; border: 1px dashed rgba(28,18,12,.3); border-radius: 12px; }
 .adm-vers h4 { margin: 0; }
-.adm-ver { display: grid; grid-template-columns: 70px 1fr 1fr auto; gap: 8px; align-items: center; }
-.adm-ver input { padding: 10px; border-radius: 8px; border: 1px solid rgba(28,18,12,.25); font: inherit; min-width: 0; }
+.adm-ver { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(28,18,12,.18); border-radius: 12px; background: rgba(255,255,255,.5); }
+.adm-ver-top { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; }
+.adm-ver input, .adm-ver textarea { padding: 10px; border-radius: 8px; border: 1px solid rgba(28,18,12,.25); font: inherit; min-width: 0; width: 100%; }
 .adm-ver button.d { border: 1px solid #b3402a; color: #b3402a; background: transparent; border-radius: 8px; padding: 9px 12px; cursor: pointer; font: inherit; }
-.adm-ver em { grid-column: 1 / -1; font-style: normal; font-size: 12px; font-weight: 800; color: #8a4b1f; }
-@media (max-width: 760px) { .adm-ver { grid-template-columns: 1fr 1fr; } .adm-ver input:nth-child(2) { grid-column: 1 / -1; } }
+.adm-ver em { font-style: normal; font-size: 12px; font-weight: 800; color: #8a4b1f; }
+.ver-row { display: flex; align-items: center; gap: 8px; }
+.ver-eye { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--rule); background: transparent; color: var(--fg); cursor: pointer; transition: .25s; flex: 0 0 auto; }
+.ver-eye:hover, .ver-eye.on { background: var(--ac); color: #fff; border-color: var(--ac); }
+.ver-info { display: grid; gap: 6px; margin-top: 8px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--rule); font-size: 14.5px; line-height: 1.7; animation: in-soft .4s ease both; }
+.ver-info b { font-size: 16px; } .ver-info em { font-style: normal; opacity: .75; } .ver-info p { margin: 0; }
 .dshare { position: fixed; top: 24px; inset-inline-end: 32px; z-index: 5; height: 40px; min-width: 40px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--rule); border-radius: 50%; background: transparent; color: var(--fg); cursor: pointer; transition: background .25s, color .25s; }
 .dshare:has(em) { border-radius: 999px; }
 .dshare:hover { background: var(--ac); color: #fff; border-color: var(--ac); }

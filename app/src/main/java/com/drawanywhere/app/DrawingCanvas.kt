@@ -350,6 +350,11 @@ class DrawingCanvas(context: Context) : View(context) {
         return try { Bitmap.createBitmap(bmp, left, top, w, h) } catch (e: Exception) { null }
     }
 
+    /** ✅ بتغيّر شكل طرف الممحاة (دائري / مربع) */
+    fun setEraserTipShape(square: Boolean) {
+        eraserPaint.strokeCap = if (square) Paint.Cap.SQUARE else Paint.Cap.ROUND
+    }
+
     /** ✅ بتمسح كل الأشكال اللي جوه مربع الستارة بس (مش الشاشة كلها) */
     fun deleteStrokesIntersectingRect(rect: RectF) {
         var changed = false

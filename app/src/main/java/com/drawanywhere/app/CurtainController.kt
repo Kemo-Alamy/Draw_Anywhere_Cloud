@@ -123,8 +123,12 @@ class CurtainController(
         drawingCanvas.deleteStrokesIntersectingRect(currentRect())
     }
 
-    private fun onGearTapped(anchor: View) {
+    private fun onPaletteTapped(anchor: View) {
         showSettingsPopup(anchor)
+    }
+
+    private fun onPenTapped(anchor: View) {
+        showPenConfigPopup(anchor)
     }
 
     // ─── تصدير PDF ───────────────────────────────────────────────────────────
@@ -260,6 +264,72 @@ class CurtainController(
         popup.showAsDropDown(anchor, 0, -dp(10))
     }
 
+    /** ✅ بانل صغير لاختيار شكل وسمك طرف الممحاة */
+    private fun showPenConfigPopup(anchor: View) {
+        val prefs = service.appPreferences
+        val ctx = service
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F21E1E1E"))
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+
+        root.addView(TextView(ctx).apply {
+            text = "شكل طرف الممحاة"; setTextColor(Color.WHITE); textSize = 13f
+            setPadding(0, 0, 0, dp(6))
+        })
+
+        val shapeRow = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        val roundBtn = shapeToggleButton("دائري", !prefs.eraserTipSquare)
+        val squareBtn = shapeToggleButton("مربع", prefs.eraserTipSquare)
+        roundBtn.setOnClickListener {
+            prefs.eraserTipSquare = false; drawingCanvas.setEraserTipShape(false)
+            roundBtn.isSelected = true; squareBtn.isSelected = false
+            roundBtn.alpha = 1f; squareBtn.alpha = 0.5f
+        }
+        squareBtn.setOnClickListener {
+            prefs.eraserTipSquare = true; drawingCanvas.setEraserTipShape(true)
+            squareBtn.isSelected = true; roundBtn.isSelected = false
+            squareBtn.alpha = 1f; roundBtn.alpha = 0.5f
+        }
+        shapeRow.addView(roundBtn); shapeRow.addView(squareBtn)
+        root.addView(shapeRow)
+
+        root.addView(TextView(ctx).apply {
+            text = "سمك خط الممحاة"; setTextColor(Color.WHITE); textSize = 13f
+            setPadding(0, dp(10), 0, dp(4))
+        })
+        val state = prefs.getToolState(DrawingTool.PIXEL_ERASER)
+        val widthSeek = SeekBar(ctx).apply { max = 80; progress = state.strokeWidth.toInt().coerceIn(4, 84) - 4 }
+        widthSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                val newState = ToolState(Color.TRANSPARENT, (p + 4).toFloat(), 255, LineStyle.SOLID)
+                prefs.saveToolState(DrawingTool.PIXEL_ERASER, newState)
+                if (drawingCanvas.currentTool == DrawingTool.PIXEL_ERASER) {
+                    drawingCanvas.switchTool(DrawingTool.PIXEL_ERASER, newState)
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+        root.addView(widthSeek)
+
+        val popup = PopupWindow(root, dp(220), FrameLayout.LayoutParams.WRAP_CONTENT, true)
+        popup.showAsDropDown(anchor, 0, -dp(10))
+    }
+
+    private fun shapeToggleButton(label: String, selected: Boolean): TextView = TextView(service).apply {
+        text = label; setTextColor(Color.WHITE); textSize = 13f; gravity = Gravity.CENTER
+        isSelected = selected; alpha = if (selected) 1f else 0.5f
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) }
+        background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(Color.parseColor("#33FFFFFF")) }
+    }
+
     private fun colorSwatchRow(colors: IntArray, onPick: (Int) -> Unit): LinearLayout {
         val row = LinearLayout(service).apply { orientation = LinearLayout.HORIZONTAL }
         colors.forEach { c ->
@@ -295,16 +365,37 @@ class CurtainController(
         }
 
         private fun buildChildren() {
-            // مقبض الكبسولة في النص — بيحرك الستارة فوق وتحت
+            // صف فوق في النص: الكبسولة (تحريك) + جنبها أيقونة الألوان
+            val topRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+            }
+
             val handle = View(context).apply {
-                layoutParams = LayoutParams(dp(56), dp(18), Gravity.CENTER)
+                layoutParams = LinearLayout.LayoutParams(dp(56), dp(18)).apply { marginEnd = dp(8) }
                 background = GradientDrawable().apply {
                     cornerRadius = dp(9).toFloat()
                     setColor(Color.parseColor("#AAFFFFFF"))
                 }
             }
             handle.setOnTouchListener { _, event -> handleDrag(event) }
-            addView(handle)
+            topRow.addView(handle)
+
+            val paletteIcon = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                setImageResource(R.drawable.ic_palette)
+                setColorFilter(Color.WHITE)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#88000000"))
+                }
+                isClickable = true; isFocusable = true
+                setOnClickListener { onPaletteTapped(this) }
+            }
+            topRow.addView(paletteIcon)
+            addView(topRow)
 
             // مقبض تغيير الحجم من تحت
             val resizeGrip = View(context).apply {
@@ -319,17 +410,17 @@ class CurtainController(
             resizeGrip.setOnTouchListener { _, event -> resizeDrag(event) }
             addView(resizeGrip)
 
-            // ترتيب الأيقونات: الترس فوق، الممحاة في النص، السلة تحت
+            // ترتيب الأيقونات (من فوق لتحت): القلم (شكل/سمك الممحاة)، الممحاة، السلة
             val iconsCol = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
                     marginStart = dp(10); bottomMargin = dp(10)
                 }
             }
-            val gearIcon = makeIconButton(R.drawable.ic_settings) { v -> onGearTapped(v) }
+            val penIcon = makeIconButton(R.drawable.ic_pen) { v -> onPenTapped(v) }
             val eraserIcon = makeIconButton(R.drawable.ic_pixel_eraser) { onEraserTapped() }
             val trashIcon = makeIconButton(R.drawable.ic_trash) { onTrashTapped() }
-            iconsCol.addView(gearIcon)
+            iconsCol.addView(penIcon)
             iconsCol.addView(spacer())
             iconsCol.addView(eraserIcon)
             iconsCol.addView(spacer())

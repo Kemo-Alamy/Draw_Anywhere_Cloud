@@ -99,7 +99,7 @@ function Poster({ it, i, run }: { it: Item; i: number; run: boolean }) {
 type Props = {
   items: Item[];
   theme: "dark" | "light";
-  actions?: (it: Item, close: () => void) => ReactNode;
+  actions?: (it: Item, close: () => void, ver: { idx: number | null; set: (n: number | null) => void }) => ReactNode;
   topSlot?: ReactNode;
   /** label of the explore button under the caption (projects); opens the project link, or the detail sheet if it has none */
   explore?: string;
@@ -134,10 +134,22 @@ export default function Shelf({ items, theme, actions, topSlot, id, explore }: P
   const sheet = useRef<HTMLDivElement>(null);
   const [shared, setShared] = useState(false);
   const share = async (it: Item) => {
-    const url = `${location.origin}/${id ? "#" + id : ""}`;
+    const link = `${location.origin}/${id ? "#" + id : ""}`;
+    const text = [`*${it.title}*`, it.sub ? `_${it.sub}_` : "", "", `🔗 ${link}`].filter((x, i) => x || i === 2).join("\n");
     try {
-      if (navigator.share) { await navigator.share({ title: it.title, text: it.title, url }); return; }
-      await navigator.clipboard.writeText(url);
+      if (navigator.share) {
+        // the product / project picture first, then name, sub-line and the site link under it
+        if (it.image && navigator.canShare) {
+          try {
+            const blob = await (await fetch(it.image)).blob();
+            const file = new File([blob], "kemo-developer.jpg", { type: blob.type || "image/jpeg" });
+            if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: it.title, text }); return; }
+          } catch { /* fall back to text + link */ }
+        }
+        await navigator.share({ title: it.title, text });
+        return;
+      }
+      await navigator.clipboard.writeText(text.replace(/[*_]/g, ""));
       setShared(true); setTimeout(() => setShared(false), 1800);
     } catch { /* cancelled */ }
   };
@@ -390,7 +402,12 @@ export default function Shelf({ items, theme, actions, topSlot, id, explore }: P
     a.onfinish = () => { sh.style.visibility = "hidden"; a.cancel(); finish(); };
   }, [M]);
 
-  const cur = det ? items[det.i] : null;
+  const base = det ? items[det.i] : null;
+  // which app version's text is being read (null = the newest, the card's own text)
+  const [vIdx, setVIdx] = useState<number | null>(null);
+  useEffect(() => { setVIdx(null); }, [det?.i]);
+  const vv = base && vIdx !== null ? base.versions?.[vIdx] : undefined;
+  const cur = base && vv ? { ...base, title: vv.title || base.title, sub: vv.sub || base.sub, body: vv.body || base.body } : base;
 
   return (
     <section id={id} ref={sec} className={`shelf-sec ${theme}`} aria-label={id}>
@@ -443,7 +460,7 @@ export default function Shelf({ items, theme, actions, topSlot, id, explore }: P
                 <div className="dmeta"><span>{cur.tag}</span></div>
                 <p><span>{cur.body}</span></p>
                 <div className="dcredit"><span>{c.credit}</span></div>
-                <div className="dact"><div className="dact-in">{actions?.(cur, closeDetail)}</div></div>
+                <div className="dact"><div className="dact-in">{actions?.(cur, closeDetail, { idx: vIdx, set: setVIdx })}</div></div>
               </div>
             </div>
             <div className="dpost"><Poster it={cur} i={det.i} run={inkRun} /></div>
