@@ -81,6 +81,41 @@
                 android:layout_marginStart="6dp" />
         </LinearLayout>
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/label_opacity"
+            android:textColor="@color/panel_subtext"
+            android:textSize="11sp"
+            android:layout_marginBottom="4dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="16dp">
+            <SeekBar
+                android:id="@+id/seek_pen_opacity"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="100"
+                android:progressTint="@color/slider_track_active"
+                android:thumbTint="@color/slider_thumb_color"
+                android:progressBackgroundTint="@color/slider_track_inactive" />
+            <TextView
+                android:id="@+id/label_pen_opacity_value"
+                android:layout_width="40dp"
+                android:layout_height="wrap_content"
+                android:text="100%"
+                android:textColor="@color/panel_text"
+                android:textSize="11sp"
+                android:gravity="end"
+                android:layout_marginStart="6dp" />
+        </LinearLayout>
+
         <!-- ✅ لون مشترك — بيتغير لكل الأقلام العادية مرة واحدة (نص توضيحي بيتغير لو الهايلايتر مختار) -->
         <TextView
             android:id="@+id/tv_color_label"

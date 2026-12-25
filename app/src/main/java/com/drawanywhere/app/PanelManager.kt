@@ -202,6 +202,26 @@ class PanelManager(
             })
         }
 
+        val opacityLabel = page.findViewById<TextView>(R.id.label_pen_opacity_value)
+        page.findViewById<SeekBar>(R.id.seek_pen_opacity)?.apply {
+            setOnSeekBarChangeListener(null)
+            val st = currentStateFor(drawingCanvas.currentTool)
+            max = 100; progress = ((st.opacity / 255f) * 100).toInt().coerceIn(0, 100)
+            opacityLabel?.text = "$progress%"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
+                    opacityLabel?.text = "$p%"
+                    val op = ((p / 100f) * 255f).toInt().coerceIn(0, 255)
+                    val state = currentStateFor(drawingCanvas.currentTool)
+                    state.opacity = op
+                    service.appPreferences.saveToolState(drawingCanvas.currentTool, state)
+                    drawingCanvas.currentOpacity = op
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+        }
+
         val quickColorIds = listOf(R.id.pen_color_01, R.id.pen_color_02, R.id.pen_color_03, R.id.pen_color_04, R.id.pen_color_05, R.id.pen_color_06)
         quickColorIds.forEach { id ->
             page.findViewById<View>(id)?.setOnClickListener {

@@ -309,11 +309,14 @@ class CurtainController(
                     marginStart = dp(10); bottomMargin = dp(10)
                 }
             }
-            val penIcon = makeIconButton(R.drawable.ic_pen) { v -> showPenConfigPopup(v) }
+            // ✅ "القلم" بيفتح نفس بوب-أب اختيار الريشة/اللون/السمك/الشفافية المستخدم في الشريط الأصلي
+            val penIcon = makeIconButton(R.drawable.ic_pen) { service.panelManager.togglePenNibsPopup() }
             val eraserIcon = makeIconButton(R.drawable.ic_pixel_eraser) {
                 drawingCanvas.switchTool(DrawingTool.PIXEL_ERASER, service.appPreferences.getToolState(DrawingTool.PIXEL_ERASER))
                 service.toolbarManager.updateToolIcon(DrawingTool.PIXEL_ERASER)
             }
+            // ✅ ضغطة طويلة على الممحاة = شكل طرفها (دائري/مربع)
+            eraserIcon.setOnLongClickListener { showPenConfigPopup(eraserIcon); true }
             val trashIcon = makeIconButton(R.drawable.ic_trash) {
                 strokesBitmap?.eraseColor(Color.TRANSPARENT); invalidate()
             }
@@ -372,6 +375,10 @@ class CurtainController(
                             color = drawingCanvas.currentColor
                             alpha = drawingCanvas.currentOpacity
                             strokeWidth = drawingCanvas.currentStrokeWidth
+                            // ✅ فروق بسيطة في الشكل حسب الريشة المختارة من بوب-أب الأقلام
+                            strokeCap = if (drawingCanvas.currentTool == DrawingTool.MATTE_PEN ||
+                                drawingCanvas.currentTool == DrawingTool.HIGHLIGHTER
+                            ) Paint.Cap.BUTT else Paint.Cap.ROUND
                         }
                     }
                     cvs.drawLine(lastX, lastY, event.x, event.y, paint)

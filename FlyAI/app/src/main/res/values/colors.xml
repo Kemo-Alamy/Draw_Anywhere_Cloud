@@ -1,9 +1,0 @@
-<resources>
-    <color name="fly_pink">#EC1C63</color>
-    <color name="fly_orange">#FFA726</color>
-    <color name="fly_gold">#FFC107</color>
-    <color name="fly_teal">#26C6DA</color>
-    <color name="fly_bg">#FFFFFF</color>
-    <color name="fly_text">#1A1A1A</color>
-    <color name="close_zone_bg">#CC2B2B2B</color>
-</resources>

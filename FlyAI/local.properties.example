@@ -1,6 +1,0 @@
-# انسخ الملف ده باسم local.properties (من غير .example) وحط مفاتيحك فيه
-# الملف ده متضمنش في Git عشان مفيش حد يشوف مفاتيحك
-
-GEMINI_API_KEY=ضع_مفتاح_جيميناي_هنا
-DEEPSEEK_API_KEY=ضع_مفتاح_ديب_سيك_هنا
-OPENAI_API_KEY=
