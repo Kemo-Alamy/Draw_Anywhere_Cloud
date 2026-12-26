@@ -438,7 +438,7 @@ private fun AboutDeveloperCard() {
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "Shafra — الإصدار ${BuildConfig.VERSION_NAME} (بناء ${BuildConfig.VERSION_CODE})",
+                text = "Shafra — الإصدار ${BuildConfig.VERSION_NAME}",
                 color = ShafraColors.IvoryText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
