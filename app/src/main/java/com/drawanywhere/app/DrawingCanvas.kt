@@ -94,10 +94,14 @@ class DrawingCanvas(context: Context) : View(context) {
         }
     }
 
+    /** ✅ بينادى كل مرة يتغير فيها الأداة — مستخدم عشان نتذكر آخر قلم (مش ممحاة) كان شغال */
+    var onToolSwitched: ((DrawingTool) -> Unit)? = null
+
     fun switchTool(tool: DrawingTool, state: ToolState) {
         currentTool = tool; currentColor = state.color
         currentStrokeWidth = state.strokeWidth; currentOpacity = state.opacity
         currentLineStyle = state.lineStyle
+        onToolSwitched?.invoke(tool)
     }
 
     fun updateLineStyle(style: LineStyle) { currentLineStyle = style }

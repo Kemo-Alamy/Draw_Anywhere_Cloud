@@ -54,7 +54,15 @@ class AppPreferences(context: Context) {
         private const val KEY_CURTAIN_TOP         = "curtain_top"
         private const val KEY_CURTAIN_HEIGHT      = "curtain_height"
         private const val KEY_ERASER_SHAPE_SQUARE = "eraser_shape_square"
+        private const val KEY_LAST_PEN_TOOL       = "last_pen_tool"
     }
+
+    /** ✅ آخر "قلم" (مش ممحاة) المستخدم كان شغال بيه — عشان زرار القلم في الستارة يرجعله فورًا */
+    var lastPenTool: DrawingTool
+        get() = try {
+            DrawingTool.valueOf(prefs.getString(KEY_LAST_PEN_TOOL, DrawingTool.PEN.name) ?: DrawingTool.PEN.name)
+        } catch (e: Exception) { DrawingTool.PEN }
+        set(v) = prefs.edit().putString(KEY_LAST_PEN_TOOL, v.name).apply()
 
     var eraserTipSquare: Boolean
         get() = prefs.getBoolean(KEY_ERASER_SHAPE_SQUARE, false)

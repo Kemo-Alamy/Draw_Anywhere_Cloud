@@ -2,9 +2,12 @@ package com.drawOn.app
 
 import android.content.ContentValues
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DiscretePathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -241,6 +244,12 @@ class CurtainController(
             style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
             xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
         }
+        private val eraserCursorFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL; color = Color.WHITE; alpha = 60
+        }
+        private val eraserCursorStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 2f; color = Color.parseColor("#888888")
+        }
 
         private var dragMode = 0 // 0=none 1=resize
         private var startRawY = 0f
@@ -309,8 +318,15 @@ class CurtainController(
                     marginStart = dp(10); bottomMargin = dp(10)
                 }
             }
-            // ✅ "القلم" بيفتح نفس بوب-أب اختيار الريشة/اللون/السمك/الشفافية المستخدم في الشريط الأصلي
-            val penIcon = makeIconButton(R.drawable.ic_pen) { service.panelManager.togglePenNibsPopup() }
+            // ✅ ضغطة عادية على "القلم" = رجوع فوري لآخر قلم كان شغال (بيحل مشكلة إنه "بيعلق")
+            // ضغطة طويلة = بوب-أب اختيار الريشة/اللون/السمك/الشفافية (نفس اللي في الشريط الأصلي)
+            val penIcon = makeIconButton(R.drawable.ic_pen) {
+                val tool = service.appPreferences.lastPenTool
+                drawingCanvas.switchTool(tool, service.appPreferences.getToolState(tool))
+                service.toolbarManager.updateToolIcon(tool)
+            }
+            penIcon.setOnLongClickListener { service.panelManager.togglePenNibsPopup(); true }
+
             val eraserIcon = makeIconButton(R.drawable.ic_pixel_eraser) {
                 drawingCanvas.switchTool(DrawingTool.PIXEL_ERASER, service.appPreferences.getToolState(DrawingTool.PIXEL_ERASER))
                 service.toolbarManager.updateToolIcon(DrawingTool.PIXEL_ERASER)
@@ -356,37 +372,79 @@ class CurtainController(
             return false
         }
 
+        // ─── الرسم على الصفحة: مسار كامل لكل ضغطة عشان تكسچر الريشة يتطبق صح على طولها ───
+
+        private var activePath: Path? = null
+        private var activeTool: DrawingTool = DrawingTool.PEN
+        private var cursorX = -1f
+        private var cursorY = -1f
+        private var showCursor = false
+
+        private fun isEraserTool(tool: DrawingTool) =
+            tool == DrawingTool.PIXEL_ERASER || tool == DrawingTool.STROKE_ERASER
+
+        /** ✅ بيظبط شكل القلم حسب الريشة المختارة — تقريب بسيط لتكسچر كل قلم، مش محرك رسم كامل منفصل */
+        private fun configuredPenPaint(tool: DrawingTool): Paint = penPaint.apply {
+            color = drawingCanvas.currentColor
+            alpha = drawingCanvas.currentOpacity
+            strokeWidth = drawingCanvas.currentStrokeWidth
+            strokeCap = Paint.Cap.ROUND
+            pathEffect = null
+            maskFilter = null
+            when (tool) {
+                DrawingTool.MATTE_PEN -> strokeCap = Paint.Cap.BUTT
+                DrawingTool.HIGHLIGHTER -> {
+                    strokeCap = Paint.Cap.BUTT
+                    alpha = (alpha * 0.5f).toInt()
+                }
+                DrawingTool.BRUSH -> pathEffect = DiscretePathEffect(7f, strokeWidth * 0.25f)
+                DrawingTool.CALLIGRAPHY -> {
+                    strokeCap = Paint.Cap.SQUARE
+                    strokeWidth = strokeWidth * 1.2f
+                }
+                DrawingTool.LASER -> maskFilter = BlurMaskFilter(strokeWidth, BlurMaskFilter.Blur.NORMAL)
+                else -> {}
+            }
+        }
+
         // ✅ أي لمسة في باقي مساحة الصفحة (مش على الكبسولة ولا الأيقونات) بتكتب فعليًا على الصفحة
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            val erasing = drawingCanvas.currentTool == DrawingTool.PIXEL_ERASER ||
-                          drawingCanvas.currentTool == DrawingTool.STROKE_ERASER
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    isDrawingStroke = true; lastX = event.x; lastY = event.y
+                    isDrawingStroke = true
+                    activeTool = drawingCanvas.currentTool
+                    activePath = Path().apply { moveTo(event.x, event.y) }
+                    lastX = event.x; lastY = event.y
+                    cursorX = event.x; cursorY = event.y
+                    showCursor = isEraserTool(activeTool)
+                    invalidate()
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (!isDrawingStroke) return false
-                    val cvs = strokesCanvas ?: return false
-                    val paint = if (erasing) {
-                        eraserPaint.apply { strokeWidth = drawingCanvas.currentStrokeWidth.coerceAtLeast(20f) }
-                    } else {
-                        penPaint.apply {
-                            color = drawingCanvas.currentColor
-                            alpha = drawingCanvas.currentOpacity
-                            strokeWidth = drawingCanvas.currentStrokeWidth
-                            // ✅ فروق بسيطة في الشكل حسب الريشة المختارة من بوب-أب الأقلام
-                            strokeCap = if (drawingCanvas.currentTool == DrawingTool.MATTE_PEN ||
-                                drawingCanvas.currentTool == DrawingTool.HIGHLIGHTER
-                            ) Paint.Cap.BUTT else Paint.Cap.ROUND
-                        }
-                    }
-                    cvs.drawLine(lastX, lastY, event.x, event.y, paint)
+                    val p = activePath ?: return false
+                    p.quadTo(lastX, lastY, (event.x + lastX) / 2f, (event.y + lastY) / 2f)
                     lastX = event.x; lastY = event.y
+                    cursorX = event.x; cursorY = event.y
                     invalidate()
                     return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { isDrawingStroke = false; return true }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isDrawingStroke = false; showCursor = false
+                    val p = activePath
+                    val cvs = strokesCanvas
+                    if (p != null && cvs != null) {
+                        p.lineTo(lastX, lastY)
+                        if (isEraserTool(activeTool)) {
+                            cvs.drawPath(p, eraserPaint.apply { strokeWidth = drawingCanvas.currentStrokeWidth.coerceAtLeast(20f) })
+                        } else {
+                            cvs.drawPath(p, configuredPenPaint(activeTool))
+                        }
+                    }
+                    activePath = null
+                    invalidate()
+                    return true
+                }
             }
             return false
         }
@@ -394,6 +452,22 @@ class CurtainController(
         override fun onDraw(canvas: Canvas) {
             canvas.drawColor(pageBgColor)
             strokesBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+
+            // ✅ معاينة حية للخط وهو لسه بيترسم
+            activePath?.let { p ->
+                if (isEraserTool(activeTool)) {
+                    canvas.drawPath(p, eraserPaint.apply { strokeWidth = drawingCanvas.currentStrokeWidth.coerceAtLeast(20f) })
+                } else {
+                    canvas.drawPath(p, configuredPenPaint(activeTool))
+                }
+            }
+
+            // ✅ دايرة المؤشر وقت المسح — بتتحرك وبتكبر/تصغر مع سمك خط الممحاة
+            if (showCursor) {
+                val r = drawingCanvas.currentStrokeWidth.coerceAtLeast(20f) / 2f
+                canvas.drawCircle(cursorX, cursorY, r, eraserCursorFillPaint)
+                canvas.drawCircle(cursorX, cursorY, r, eraserCursorStrokePaint)
+            }
             super.onDraw(canvas)
         }
     }

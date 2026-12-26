@@ -43,6 +43,11 @@ class DrawingService : Service() {
 
         drawingCanvas  = DrawingCanvas(this)
         drawingCanvas.setEraserTipShape(appPreferences.eraserTipSquare)
+        drawingCanvas.onToolSwitched = { tool ->
+            if (tool != DrawingTool.PIXEL_ERASER && tool != DrawingTool.STROKE_ERASER) {
+                appPreferences.lastPenTool = tool
+            }
+        }
         toolbarManager = ToolbarManager(this, windowManager)
         panelManager   = PanelManager(this, windowManager)
 
