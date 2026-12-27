@@ -55,7 +55,13 @@ class AppPreferences(context: Context) {
         private const val KEY_CURTAIN_HEIGHT      = "curtain_height"
         private const val KEY_ERASER_SHAPE_SQUARE = "eraser_shape_square"
         private const val KEY_LAST_PEN_TOOL       = "last_pen_tool"
+        private const val KEY_CURTAIN_RULED       = "curtain_ruled_lines"
     }
+
+    /** ✅ خطوط مسطرة في صفحة الستارة (زي ورقة كشكول) — اختياري */
+    var curtainRuledLines: Boolean
+        get() = prefs.getBoolean(KEY_CURTAIN_RULED, false)
+        set(v) = prefs.edit().putBoolean(KEY_CURTAIN_RULED, v).apply()
 
     /** ✅ آخر "قلم" (مش ممحاة) المستخدم كان شغال بيه — عشان زرار القلم في الستارة يرجعله فورًا */
     var lastPenTool: DrawingTool

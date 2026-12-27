@@ -44,6 +44,60 @@ class CurtainController(
     private var bandParams: WindowManager.LayoutParams? = null
     private var isVisible = false
 
+    // ✅ مستند واحد بعدة صفحات — بيعيشوا هنا مش جوه الـ PageView، عشان ميتمسحوش لما تقفل الستارة وتفتحها تاني
+    private val pages = mutableListOf<Bitmap>()
+    private var currentPageIndex = 0
+
+    private val pageBitmap: Bitmap? get() = pages.getOrNull(currentPageIndex)
+    private var pageCanvas: Canvas? = null
+
+    private fun ensurePageBitmap(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        if (pages.isEmpty()) {
+            pages.add(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+            currentPageIndex = 0
+            pageCanvas = Canvas(pages[0])
+            return
+        }
+        val existing = pages[currentPageIndex]
+        if (existing.width == w && existing.height == h) {
+            pageCanvas = Canvas(existing)
+            return
+        }
+        val newBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(newBmp).drawBitmap(existing, 0f, 0f, null)
+        pages[currentPageIndex] = newBmp
+        pageCanvas = Canvas(newBmp)
+    }
+
+    /** ✅ يضيف صفحة فاضية جديدة في نفس المستند وينقلك ليها */
+    private fun addNewPage() {
+        val w = bandView?.width ?: 0
+        val h = bandView?.height ?: 0
+        if (w <= 0 || h <= 0) return
+        pages.add(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+        currentPageIndex = pages.lastIndex
+        pageCanvas = Canvas(pages[currentPageIndex])
+        bandView?.invalidate()
+        bandView?.refreshPageControls()
+    }
+
+    private fun goToPreviousPage() {
+        if (currentPageIndex <= 0) return
+        currentPageIndex--
+        ensurePageBitmap(bandView?.width ?: 0, bandView?.height ?: 0)
+        bandView?.invalidate()
+        bandView?.refreshPageControls()
+    }
+
+    private fun goToNextPage() {
+        if (currentPageIndex >= pages.lastIndex) return
+        currentPageIndex++
+        ensurePageBitmap(bandView?.width ?: 0, bandView?.height ?: 0)
+        bandView?.invalidate()
+        bandView?.refreshPageControls()
+    }
+
     private val density get() = service.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
     private val screenHeight get() = service.resources.displayMetrics.heightPixels
@@ -100,13 +154,16 @@ class CurtainController(
 
     private fun exportAsPdf() {
         val view = bandView ?: return
-        val bmp = view.renderPageBitmap() ?: run { toast("الصفحة فاضية، اكتب حاجة الأول"); return }
+        if (pages.isEmpty()) { toast("الصفحة فاضية، اكتب حاجة الأول"); return }
 
         val document = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(bmp.width, bmp.height, 1).create()
-        val page = document.startPage(pageInfo)
-        page.canvas.drawBitmap(bmp, 0f, 0f, null)
-        document.finishPage(page)
+        pages.forEachIndexed { index, _ ->
+            val bmp = view.renderPageBitmap(index) ?: return@forEachIndexed
+            val pageInfo = PdfDocument.PageInfo.Builder(bmp.width, bmp.height, index + 1).create()
+            val pdfPage = document.startPage(pageInfo)
+            pdfPage.canvas.drawBitmap(bmp, 0f, 0f, null)
+            document.finishPage(pdfPage)
+        }
 
         val fileName = "DrawOn_${System.currentTimeMillis()}.pdf"
         try {
@@ -119,7 +176,7 @@ class CurtainController(
                 val uri = service.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
                     service.contentResolver.openOutputStream(uri)?.use { document.writeTo(it) }
-                    toast("اتحفظ في Downloads/DrawOn")
+                    toast("اتحفظ في Downloads/DrawOn (${pages.size} صفحة في ملف واحد)")
                 } else toast("حصل خطأ في الحفظ")
             } else {
                 @Suppress("DEPRECATION")
@@ -127,7 +184,7 @@ class CurtainController(
                 if (!dir.exists()) dir.mkdirs()
                 val file = File(dir, fileName)
                 FileOutputStream(file).use { document.writeTo(it) }
-                toast("اتحفظ في ${file.path}")
+                toast("اتحفظ في ${file.path} (${pages.size} صفحة في ملف واحد)")
             }
         } catch (e: Exception) {
             e.printStackTrace(); toast("فشل حفظ الـ PDF")
@@ -171,6 +228,24 @@ class CurtainController(
             row.addView(swatch)
         }
         root.addView(row)
+
+        // ✅ خطوط مسطرة في الصفحة — اختياري، بتتطبق على الشاشة وعلى الـ PDF المُصدّر لو شغالة
+        val ruledRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        ruledRow.addView(TextView(ctx).apply {
+            text = "خطوط الصفحة"; setTextColor(Color.WHITE); textSize = 13f
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val ruledSwitch = android.widget.Switch(ctx).apply { isChecked = prefs.curtainRuledLines }
+        ruledSwitch.setOnCheckedChangeListener { _, checked ->
+            prefs.curtainRuledLines = checked
+            bandView?.invalidate()
+        }
+        ruledRow.addView(ruledSwitch)
+        root.addView(ruledRow)
 
         val saveBtn = TextView(ctx).apply {
             text = "حفظ كـ PDF"
@@ -231,8 +306,6 @@ class CurtainController(
 
         // ✅ دايمًا لون صريح بدون شفافية (الستارة بقت صفحة مصمتة زي الورق)
         private var pageBgColor = service.appPreferences.curtainFillColor or 0xFF000000.toInt()
-        private var strokesBitmap: Bitmap? = null
-        private var strokesCanvas: Canvas? = null
         private var isDrawingStroke = false
         private var lastX = 0f
         private var lastY = 0f
@@ -251,6 +324,9 @@ class CurtainController(
         private val eraserCursorStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeWidth = 2f; color = Color.parseColor("#888888")
         }
+        private val ruledLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Color.parseColor("#33000000")
+        }
 
         private var dragMode = 0 // 0=none 1=resize
         private var startRawY = 0f
@@ -263,24 +339,38 @@ class CurtainController(
 
         fun setPageColor(color: Int) { pageBgColor = color; invalidate() }
 
-        fun renderPageBitmap(): Bitmap? {
-            val sb = strokesBitmap ?: return null
-            val out = Bitmap.createBitmap(width.coerceAtLeast(1), height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        fun renderPageBitmap(pageIndex: Int): Bitmap? {
+            val sb = pages.getOrNull(pageIndex) ?: return null
+            val out = Bitmap.createBitmap(sb.width.coerceAtLeast(1), sb.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             c.drawColor(pageBgColor)
+            if (service.appPreferences.curtainRuledLines) drawRuledLines(c, out.width, out.height)
             c.drawBitmap(sb, 0f, 0f, null)
             return out
         }
 
+        /** ✅ بتحدّث نص رقم الصفحة وتوهّج أسهم التنقل كل ما الصفحة تتغير */
+        fun refreshPageControls() {
+            pageLabel?.text = "${currentPageIndex + 1}/${pages.size}"
+            prevArrowRef?.alpha = if (currentPageIndex > 0) 1f else 0.3f
+            nextArrowRef?.alpha = if (currentPageIndex < pages.lastIndex) 1f else 0.3f
+        }
+
+        private var pageLabel: TextView? = null
+        private var prevArrowRef: ImageView? = null
+        private var nextArrowRef: ImageView? = null
+
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
-            if (w > 0 && h > 0) {
-                val newBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                strokesBitmap?.let { old ->
-                    Canvas(newBmp).drawBitmap(old, 0f, 0f, null)
-                }
-                strokesBitmap = newBmp
-                strokesCanvas = Canvas(newBmp)
+            ensurePageBitmap(w, h)
+        }
+
+        private fun drawRuledLines(canvas: Canvas, w: Int, h: Int) {
+            val gap = dp(34).toFloat()
+            var y = gap
+            while (y < h) {
+                canvas.drawLine(0f, y, w.toFloat(), y, ruledLinePaint)
+                y += gap
             }
         }
 
@@ -319,6 +409,33 @@ class CurtainController(
                     marginStart = dp(10); bottomMargin = dp(10)
                 }
             }
+            // ✅ صف أسهم التنقل بين الصفحات + رقم الصفحة، فوق زرار "+"
+            val navRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val prevArrow = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+                setImageResource(R.drawable.ic_chevron_left); setColorFilter(Color.DKGRAY)
+                isClickable = true; isFocusable = true
+                setOnClickListener { goToPreviousPage() }
+            }
+            val pageLbl = TextView(context).apply {
+                textSize = 11f; setTextColor(Color.DKGRAY); gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(30), LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+            val nextArrow = ImageView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+                setImageResource(R.drawable.ic_chevron_right); setColorFilter(Color.DKGRAY)
+                isClickable = true; isFocusable = true
+                setOnClickListener { goToNextPage() }
+            }
+            pageLabel = pageLbl; prevArrowRef = prevArrow; nextArrowRef = nextArrow
+            navRow.addView(prevArrow); navRow.addView(pageLbl); navRow.addView(nextArrow)
+
+            // ✅ زرار "+": بيضيف صفحة فاضية جديدة جوه نفس المستند (كله هيتحفظ PDF واحد في الآخر)
+            val addIcon = makeIconButton(R.drawable.ic_add_page) { addNewPage() }
+
             // ✅ ضغطة عادية على "القلم" = رجوع فوري لآخر قلم كان شغال (بيحل مشكلة إنه "بيعلق")
             // ضغطة طويلة = بوب-أب اختيار الريشة/اللون/السمك/الشفافية (نفس اللي في الشريط الأصلي)
             val penIcon = makeIconButton(R.drawable.ic_pen) {
@@ -335,12 +452,16 @@ class CurtainController(
             // ✅ ضغطة طويلة على الممحاة = شكل طرفها (دائري/مربع)
             eraserIcon.setOnLongClickListener { showPenConfigPopup(eraserIcon); true }
             val trashIcon = makeIconButton(R.drawable.ic_trash) {
-                strokesBitmap?.eraseColor(Color.TRANSPARENT); invalidate()
+                pageBitmap?.eraseColor(Color.TRANSPARENT); invalidate()
             }
+            iconsCol.addView(navRow); iconsCol.addView(spacer())
+            iconsCol.addView(addIcon); iconsCol.addView(spacer())
             iconsCol.addView(penIcon); iconsCol.addView(spacer())
             iconsCol.addView(eraserIcon); iconsCol.addView(spacer())
             iconsCol.addView(trashIcon)
             addView(iconsCol)
+
+            refreshPageControls()
         }
 
         private fun spacer(): View = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(1), dp(6)) }
@@ -392,17 +513,20 @@ class CurtainController(
             strokeCap = Paint.Cap.ROUND
             pathEffect = null
             maskFilter = null
+            // ✅ محاولة تانية أدق في تقريب كل ريشة من صورة السامسونج:
+            // قلم حبر (PEN) = خط أزرق ناعم رفيع — بدون أي تأثير (الوضع الافتراضي)
             when (tool) {
-                DrawingTool.MATTE_PEN -> strokeCap = Paint.Cap.BUTT
+                // بولبوينت: ناعم برضه بس بخشونة خفيفة جدًا شبه مش محسوسة
+                DrawingTool.MATTE_PEN -> pathEffect = DiscretePathEffect(22f, strokeWidth * 0.05f)
+                // ماركر/هايلايتر: عريض ومسطح وشفاف شوية
                 DrawingTool.HIGHLIGHTER -> {
                     strokeCap = Paint.Cap.BUTT
                     alpha = (alpha * 0.5f).toInt()
                 }
-                DrawingTool.BRUSH -> pathEffect = DiscretePathEffect(14f, strokeWidth * 0.12f)
-                DrawingTool.CALLIGRAPHY -> {
-                    strokeCap = Paint.Cap.SQUARE
-                    strokeWidth = strokeWidth * 1.2f
-                }
+                // فرشاة: خشونة واضحة بس مش مبالغ فيها
+                DrawingTool.BRUSH -> pathEffect = DiscretePathEffect(10f, strokeWidth * 0.18f)
+                // قلم رصاص/كاليجرافي: خشونة دقيقة ناعمة (شبه قلم رصاص ملون)
+                DrawingTool.CALLIGRAPHY -> pathEffect = DiscretePathEffect(5f, strokeWidth * 0.09f)
                 DrawingTool.LASER -> maskFilter = BlurMaskFilter(strokeWidth, BlurMaskFilter.Blur.NORMAL)
                 else -> {}
             }
@@ -419,7 +543,7 @@ class CurtainController(
                     showCursor = isEraserTool(activeTool)
                     if (isEraserTool(activeTool)) {
                         // ✅ الممحاة: بتمسح فورًا أول ما تلمس (مش لازم تسحب الأول)
-                        strokesCanvas?.drawCircle(
+                        pageCanvas?.drawCircle(
                             event.x, event.y, drawingCanvas.currentStrokeWidth.coerceAtLeast(20f) / 2f,
                             eraserPaint.apply { strokeWidth = drawingCanvas.currentStrokeWidth.coerceAtLeast(20f) }
                         )
@@ -434,7 +558,7 @@ class CurtainController(
                     cursorX = event.x; cursorY = event.y
                     if (isEraserTool(activeTool)) {
                         // ✅ المسح بيتطبق فورًا وهو بيتحرك، مباشرة على البيتماب (علشان ميبانش خط أسود على الشاشة)
-                        strokesCanvas?.drawLine(
+                        pageCanvas?.drawLine(
                             lastX, lastY, event.x, event.y,
                             eraserPaint.apply { strokeWidth = drawingCanvas.currentStrokeWidth.coerceAtLeast(20f) }
                         )
@@ -451,7 +575,7 @@ class CurtainController(
                     isDrawingStroke = false; showCursor = false
                     if (!isEraserTool(activeTool)) {
                         val p = activePath
-                        val cvs = strokesCanvas
+                        val cvs = pageCanvas
                         if (p != null && cvs != null) {
                             p.lineTo(lastX, lastY)
                             cvs.drawPath(p, configuredPenPaint(activeTool))
@@ -467,7 +591,8 @@ class CurtainController(
 
         override fun onDraw(canvas: Canvas) {
             canvas.drawColor(pageBgColor)
-            strokesBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+            if (service.appPreferences.curtainRuledLines) drawRuledLines(canvas, width, height)
+            pageBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
 
             // ✅ معاينة حية لخط القلم بس وهو لسه بيترسم (الممحاة بتتطبق فورًا على البيتماب فمحتاجاش معاينة منفصلة)
             if (!isEraserTool(activeTool)) {

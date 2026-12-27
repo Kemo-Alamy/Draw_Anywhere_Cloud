@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="shafra_bg">#0B0617</color>
-    <color name="shafra_surface">#180F30</color>
-    <color name="shafra_violet_glow">#9B4DFF</color>
-    <color name="shafra_gold">#F5B82E</color>
-    <color name="shafra_gold_deep">#D97A12</color>
-    <color name="shafra_ivory">#F2EFF8</color>
-</resources>
