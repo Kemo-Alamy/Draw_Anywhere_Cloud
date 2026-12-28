@@ -51,31 +51,18 @@ class CurtainController(
     private val pageBitmap: Bitmap? get() = pages.getOrNull(currentPageIndex)
     private var pageCanvas: Canvas? = null
 
-    private fun ensurePageBitmap(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return
-        if (pages.isEmpty()) {
-            pages.add(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
-            currentPageIndex = 0
-            pageCanvas = Canvas(pages[0])
-            return
-        }
-        val existing = pages[currentPageIndex]
-        if (existing.width == w && existing.height == h) {
-            pageCanvas = Canvas(existing)
-            return
-        }
-        val newBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        Canvas(newBmp).drawBitmap(existing, 0f, 0f, null)
-        pages[currentPageIndex] = newBmp
-        pageCanvas = Canvas(newBmp)
+    // ✅ كل صفحة بتتعمل بحجم الشاشة الكامل مرة واحدة وتفضل كده — عشان تكبير/تصغير الستارة
+    // (سحب الكبسولة) ميضيعش أي حاجة مكتوبة، ومجرد بيغيّر مقدار اللي ظاهر من نفس الصفحة بس
+    private fun ensurePageBitmap() {
+        if (pages.isNotEmpty()) { pageCanvas = Canvas(pages[currentPageIndex]); return }
+        pages.add(Bitmap.createBitmap(screenWidth.coerceAtLeast(1), screenHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888))
+        currentPageIndex = 0
+        pageCanvas = Canvas(pages[0])
     }
 
     /** ✅ يضيف صفحة فاضية جديدة في نفس المستند وينقلك ليها */
     private fun addNewPage() {
-        val w = bandView?.width ?: 0
-        val h = bandView?.height ?: 0
-        if (w <= 0 || h <= 0) return
-        pages.add(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+        pages.add(Bitmap.createBitmap(screenWidth.coerceAtLeast(1), screenHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888))
         currentPageIndex = pages.lastIndex
         pageCanvas = Canvas(pages[currentPageIndex])
         bandView?.invalidate()
@@ -85,7 +72,7 @@ class CurtainController(
     private fun goToPreviousPage() {
         if (currentPageIndex <= 0) return
         currentPageIndex--
-        ensurePageBitmap(bandView?.width ?: 0, bandView?.height ?: 0)
+        pageCanvas = Canvas(pages[currentPageIndex])
         bandView?.invalidate()
         bandView?.refreshPageControls()
     }
@@ -93,7 +80,7 @@ class CurtainController(
     private fun goToNextPage() {
         if (currentPageIndex >= pages.lastIndex) return
         currentPageIndex++
-        ensurePageBitmap(bandView?.width ?: 0, bandView?.height ?: 0)
+        pageCanvas = Canvas(pages[currentPageIndex])
         bandView?.invalidate()
         bandView?.refreshPageControls()
     }
@@ -101,6 +88,7 @@ class CurtainController(
     private val density get() = service.resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
     private val screenHeight get() = service.resources.displayMetrics.heightPixels
+    private val screenWidth get() = service.resources.displayMetrics.widthPixels
 
     private val MIN_HEIGHT_DP = 160
 
@@ -362,7 +350,7 @@ class CurtainController(
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)
-            ensurePageBitmap(w, h)
+            ensurePageBitmap()
         }
 
         private fun drawRuledLines(canvas: Canvas, w: Int, h: Int) {
@@ -410,23 +398,32 @@ class CurtainController(
                 }
             }
             // ✅ صف أسهم التنقل بين الصفحات + رقم الصفحة، فوق زرار "+"
+            // (مثبت LTR بالقوة عشان ترتيب يمين/شمال يفضل زي ما هو حتى مع لغة عربية RTL)
             val navRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             }
             val prevArrow = ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+                setPadding(dp(3), dp(3), dp(3), dp(3))
                 setImageResource(R.drawable.ic_chevron_left); setColorFilter(Color.DKGRAY)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22000000")) }
                 isClickable = true; isFocusable = true
                 setOnClickListener { goToPreviousPage() }
             }
             val pageLbl = TextView(context).apply {
-                textSize = 11f; setTextColor(Color.DKGRAY); gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(dp(30), LinearLayout.LayoutParams.WRAP_CONTENT)
+                textSize = 12f; setTextColor(Color.DKGRAY); gravity = Gravity.CENTER
+                setSingleLine(true)
+                setPadding(dp(6), 0, dp(6), 0)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             }
             val nextArrow = ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
+                setPadding(dp(3), dp(3), dp(3), dp(3))
                 setImageResource(R.drawable.ic_chevron_right); setColorFilter(Color.DKGRAY)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#22000000")) }
                 isClickable = true; isFocusable = true
                 setOnClickListener { goToNextPage() }
             }

@@ -39,6 +39,15 @@ class ToolbarManager(
     private var eyeAnimator: ValueAnimator? = null
     private var isScrollExpanded = false
 
+    // ✅ سحب العين المخفية للحذف: ضغطة مطولة 2 ثانية تفتح وضع السحب، وتظهر دايرة X تحتها
+    private val longPressHandler = Handler(Looper.getMainLooper())
+    private var longPressRunnable: Runnable? = null
+    private var longPressArmed = false
+    private var deleteTargetView: View? = null
+    private var deleteTargetParams: WindowManager.LayoutParams? = null
+    private val LONG_PRESS_MS = 2000L
+    private val DELETE_TARGET_SIZE_DP = 64
+
     private val toolIconMap = mapOf(
         DrawingTool.PEN           to R.drawable.ic_pen,
         DrawingTool.MATTE_PEN     to R.drawable.ic_matte_pen,
@@ -63,6 +72,8 @@ class ToolbarManager(
 
     fun destroy() {
         fadeHandler.removeCallbacksAndMessages(null)
+        longPressHandler.removeCallbacksAndMessages(null)
+        hideDeleteTarget()
         eyeAnimator?.cancel()
         try { toolbarView?.let { windowManager.removeView(it) } } catch (_: Exception) { }
         toolbarView = null; toolbarParams = null
@@ -330,7 +341,9 @@ class ToolbarManager(
     private fun setupDrag(view: View, params: WindowManager.LayoutParams) {
         view.setOnTouchListener { _, event ->
             restoreOpacity(); resetFadeTimer()
-            when (event.actionMasked) {
+            if (!canvasVisible) {
+                handleCollapsedDrag(view, params, event)
+            } else when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     isDragging = false; dragStartRawX = event.rawX; dragStartRawY = event.rawY
                     windowInitX = params.x; windowInitY = params.y; false
@@ -348,6 +361,110 @@ class ToolbarManager(
                 else -> false
             }
         }
+    }
+
+    /** ✅ سلوك خاص لما الشريط يبقى مطوي (العين مقفولة): ضغطة مطولة 2 ثانية الأول قبل ما تقدر تسحبها */
+    private fun handleCollapsedDrag(view: View, params: WindowManager.LayoutParams, event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                longPressArmed = false
+                dragStartRawX = event.rawX; dragStartRawY = event.rawY
+                windowInitX = params.x; windowInitY = params.y
+                longPressRunnable = Runnable {
+                    longPressArmed = true
+                    showDeleteTarget()
+                }
+                longPressHandler.postDelayed(longPressRunnable!!, LONG_PRESS_MS)
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!longPressArmed) {
+                    val dx = event.rawX - dragStartRawX; val dy = event.rawY - dragStartRawY
+                    // ✅ لو الإصبع اتحرك كتير قبل الـ 2 ثانية، نلغي المؤقت (مش سحب لسه، لازم استنى)
+                    if (abs(dx) > DRAG_THRESHOLD || abs(dy) > DRAG_THRESHOLD) {
+                        longPressRunnable?.let { longPressHandler.removeCallbacks(it) }
+                    }
+                    return false
+                }
+                val dx = event.rawX - dragStartRawX; val dy = event.rawY - dragStartRawY
+                params.x = (windowInitX + dx).toInt(); params.y = (windowInitY + dy).toInt()
+                try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
+                updateDeleteTargetHover(view)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                longPressRunnable?.let { longPressHandler.removeCallbacks(it) }
+                val wasArmed = longPressArmed
+                longPressArmed = false
+                if (wasArmed) {
+                    val shouldDelete = isOverDeleteTarget(view)
+                    hideDeleteTarget()
+                    if (shouldDelete) {
+                        service.stopSelf()
+                        return true
+                    }
+                }
+                return wasArmed
+            }
+            else -> return false
+        }
+    }
+
+    private fun dp(v: Int): Int = (v * service.resources.displayMetrics.density).toInt()
+
+    private fun showDeleteTarget() {
+        if (deleteTargetView != null) return
+        val size = dp(DELETE_TARGET_SIZE_DP)
+        val circle = ImageView(service).apply {
+            setImageResource(R.drawable.ic_close_x)
+            scaleType = ImageView.ScaleType.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.parseColor("#AA555555"))
+            }
+        }
+        val screenWidth = service.resources.displayMetrics.widthPixels
+        val screenHeight = service.resources.displayMetrics.heightPixels
+        val params = WindowManager.LayoutParams(
+            size, size, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (screenWidth - size) / 2
+            y = screenHeight - size - dp(90)
+        }
+        try {
+            windowManager.addView(circle, params)
+            deleteTargetView = circle; deleteTargetParams = params
+        } catch (_: Exception) { }
+    }
+
+    private fun hideDeleteTarget() {
+        deleteTargetView?.let { try { windowManager.removeView(it) } catch (_: Exception) { } }
+        deleteTargetView = null; deleteTargetParams = null
+    }
+
+    private fun targetCenter(p: WindowManager.LayoutParams, w: Int, h: Int): Pair<Float, Float> =
+        (p.x + w / 2f) to (p.y + h / 2f)
+
+    private fun isOverDeleteTarget(view: View): Boolean {
+        val tp = deleteTargetParams ?: return false
+        val vp = toolbarParams ?: return false
+        val (tx, ty) = targetCenter(tp, dp(DELETE_TARGET_SIZE_DP), dp(DELETE_TARGET_SIZE_DP))
+        val (vx, vy) = targetCenter(vp, view.width, view.height)
+        val dx = tx - vx; val dy = ty - vy
+        val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+        return dist < dp(DELETE_TARGET_SIZE_DP)
+    }
+
+    private fun updateDeleteTargetHover(view: View) {
+        val circle = deleteTargetView as? ImageView ?: return
+        val hovering = isOverDeleteTarget(view)
+        (circle.background as? android.graphics.drawable.GradientDrawable)?.setColor(
+            android.graphics.Color.parseColor(if (hovering) "#E53935" else "#AA555555")
+        )
     }
 
     private fun scheduleIdleFade() {
