@@ -10,7 +10,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.pdf.PdfDocument
 import android.os.Build
@@ -30,6 +32,9 @@ import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * ✅ يدير ميزة "الستارة" — صفحة بيضاء (زي ورقة/سبورة) بتطلع من تحت الشاشة وتتكتب عليها
@@ -315,6 +320,7 @@ class CurtainController(
         private val ruledLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Color.parseColor("#33000000")
         }
+        private val dabStampCache = HashMap<String, Bitmap>()
 
         private var dragMode = 0 // 0=none 1=resize
         private var startRawY = 0f
@@ -510,23 +516,103 @@ class CurtainController(
             strokeCap = Paint.Cap.ROUND
             pathEffect = null
             maskFilter = null
-            // ✅ محاولة تانية أدق في تقريب كل ريشة من صورة السامسونج:
-            // قلم حبر (PEN) = خط أزرق ناعم رفيع — بدون أي تأثير (الوضع الافتراضي)
             when (tool) {
                 // بولبوينت: ناعم برضه بس بخشونة خفيفة جدًا شبه مش محسوسة
                 DrawingTool.MATTE_PEN -> pathEffect = DiscretePathEffect(22f, strokeWidth * 0.05f)
-                // ماركر/هايلايتر: عريض ومسطح وشفاف شوية
-                DrawingTool.HIGHLIGHTER -> {
-                    strokeCap = Paint.Cap.BUTT
-                    alpha = (alpha * 0.5f).toInt()
-                }
-                // فرشاة: خشونة واضحة بس مش مبالغ فيها
-                DrawingTool.BRUSH -> pathEffect = DiscretePathEffect(10f, strokeWidth * 0.18f)
-                // قلم رصاص/كاليجرافي: خشونة دقيقة ناعمة (شبه قلم رصاص ملون)
-                DrawingTool.CALLIGRAPHY -> pathEffect = DiscretePathEffect(5f, strokeWidth * 0.09f)
                 DrawingTool.LASER -> maskFilter = BlurMaskFilter(strokeWidth, BlurMaskFilter.Blur.NORMAL)
                 else -> {}
             }
+        }
+
+        private fun usesDabEngine(tool: DrawingTool) =
+            tool == DrawingTool.BRUSH || tool == DrawingTool.CALLIGRAPHY || tool == DrawingTool.HIGHLIGHTER
+
+        /** ✅ بترسم الخط بنفس أسلوب "الطوابع" (dab stamping) اللي محركات الرسم الاحترافية بتستخدمه —
+         * طابع صغير شفاف بيتكرر ورا بعضه على طول المسار بدل خط واحد ناعم، وده اللي بيدي قوام حقيقي */
+        private fun stampPathWithDabs(cvs: Canvas, path: Path, tool: DrawingTool) {
+            val color = drawingCanvas.currentColor
+            val opacity = drawingCanvas.currentOpacity
+            val widthPx = drawingCanvas.currentStrokeWidth.coerceAtLeast(4f)
+            val stamp = getDabStamp(tool, widthPx.toInt())
+            val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+                alpha = opacity
+            }
+            val pm = android.graphics.PathMeasure(path, false)
+            val spacing = (widthPx * when (tool) {
+                DrawingTool.HIGHLIGHTER -> 0.55f
+                else -> 0.22f
+            }).coerceAtLeast(1.5f)
+            val rotates = tool == DrawingTool.HIGHLIGHTER || tool == DrawingTool.CALLIGRAPHY
+            val pos = FloatArray(2); val tan = FloatArray(2)
+            val half = stamp.width / 2f
+            var totalLen = pm.length
+            var remaining = totalLen
+            var currentContour = true
+            var distance = 0f
+            while (currentContour) {
+                if (pm.getPosTan(distance, pos, tan)) {
+                    cvs.save()
+                    cvs.translate(pos[0], pos[1])
+                    if (rotates) cvs.rotate(Math.toDegrees(atan2(tan[1].toDouble(), tan[0].toDouble())).toFloat())
+                    cvs.drawBitmap(stamp, -half, -half, tintPaint)
+                    cvs.restore()
+                }
+                if (distance >= totalLen) {
+                    currentContour = pm.nextContour()
+                    if (currentContour) { totalLen = pm.length; distance = 0f } else break
+                } else {
+                    distance = (distance + spacing).coerceAtMost(totalLen)
+                    if (distance == totalLen) {
+                        // لسه محتاجين نرسم آخر طابع بالظبط عند النهاية قبل ما نقفل الكونتور ده
+                        if (pm.getPosTan(distance, pos, tan)) {
+                            cvs.save(); cvs.translate(pos[0], pos[1])
+                            if (rotates) cvs.rotate(Math.toDegrees(atan2(tan[1].toDouble(), tan[0].toDouble())).toFloat())
+                            cvs.drawBitmap(stamp, -half, -half, tintPaint)
+                            cvs.restore()
+                        }
+                        currentContour = pm.nextContour()
+                        if (currentContour) { totalLen = pm.length; distance = 0f }
+                    }
+                }
+            }
+        }
+
+        private fun getDabStamp(tool: DrawingTool, sizePx: Int): Bitmap {
+            val key = "${tool}-$sizePx"
+            dabStampCache[key]?.let { return it }
+            val s = sizePx.coerceAtLeast(6)
+            val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ALPHA_8)
+            val cvs = Canvas(bmp)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            val cx = s / 2f; val cy = s / 2f; val r = s / 2f
+            when (tool) {
+                DrawingTool.BRUSH, DrawingTool.CALLIGRAPHY -> {
+                    // ✅ قوام خشن حقيقي: مجموعة نقط بكثافة وشفافية متفاوتة بدل دايرة مصمتة
+                    val rnd = java.util.Random((s.toLong() * 31) + tool.ordinal)
+                    val dotCount = (s * s * 0.03f).toInt().coerceAtLeast(14)
+                    repeat(dotCount) {
+                        val ang = rnd.nextFloat() * (2 * Math.PI).toFloat()
+                        val rad = Math.sqrt(rnd.nextDouble()).toFloat() * r
+                        val x = cx + rad * cos(ang); val y = cy + rad * sin(ang)
+                        p.color = Color.WHITE
+                        p.alpha = 70 + rnd.nextInt(140)
+                        cvs.drawCircle(x, y, (s * 0.07f).coerceAtLeast(1f), p)
+                    }
+                }
+                DrawingTool.HIGHLIGHTER -> {
+                    p.color = Color.WHITE; p.alpha = 255
+                    cvs.drawRoundRect(
+                        RectF(0f, s * 0.12f, s.toFloat(), s * 0.88f), s * 0.08f, s * 0.08f, p
+                    )
+                }
+                else -> {
+                    p.color = Color.WHITE; p.alpha = 255
+                    cvs.drawCircle(cx, cy, r, p)
+                }
+            }
+            dabStampCache[key] = bmp
+            return bmp
         }
 
         // ✅ أي لمسة في باقي مساحة الصفحة (مش على الكبسولة ولا الأيقونات) بتكتب فعليًا على الصفحة
@@ -575,7 +661,8 @@ class CurtainController(
                         val cvs = pageCanvas
                         if (p != null && cvs != null) {
                             p.lineTo(lastX, lastY)
-                            cvs.drawPath(p, configuredPenPaint(activeTool))
+                            if (usesDabEngine(activeTool)) stampPathWithDabs(cvs, p, activeTool)
+                            else cvs.drawPath(p, configuredPenPaint(activeTool))
                         }
                     }
                     activePath = null
@@ -593,7 +680,10 @@ class CurtainController(
 
             // ✅ معاينة حية لخط القلم بس وهو لسه بيترسم (الممحاة بتتطبق فورًا على البيتماب فمحتاجاش معاينة منفصلة)
             if (!isEraserTool(activeTool)) {
-                activePath?.let { p -> canvas.drawPath(p, configuredPenPaint(activeTool)) }
+                activePath?.let { p ->
+                    if (usesDabEngine(activeTool)) stampPathWithDabs(canvas, p, activeTool)
+                    else canvas.drawPath(p, configuredPenPaint(activeTool))
+                }
             }
 
             // ✅ دايرة المؤشر وقت المسح — بتتحرك وبتكبر/تصغر مع سمك خط الممحاة، من غير أي خط أسود

@@ -146,8 +146,21 @@ class ToolbarManager(
 
     private fun setupButtons(view: View) {
 
-        view.findViewById<ImageView>(R.id.btn_hide)?.setOnClickListener {
-            resetFadeTimer(); toggleCanvasVisibility()
+        view.findViewById<ImageView>(R.id.btn_hide)?.apply {
+            setOnClickListener { resetFadeTimer(); toggleCanvasVisibility() }
+            // ✅ لازم نحط نفس منطق "اضغط 2 ثانية واسحب للحذف" هنا كمان: لما الشريط يبقى مطوي،
+            // الزرار ده هو اللي فعليًا بياخد اللمسة (مش الـ view الجذري اللي فيه setupDrag)،
+            // عشان كده مكنش بيشتغل خالص قبل كده
+            setOnTouchListener { _, event ->
+                if (canvasVisible) return@setOnTouchListener false
+                val toolbarV = toolbarView; val toolbarP = toolbarParams
+                if (toolbarV == null || toolbarP == null) return@setOnTouchListener false
+                val handled = handleCollapsedDrag(toolbarV, toolbarP, event)
+                if (event.actionMasked == MotionEvent.ACTION_UP && !handled) {
+                    resetFadeTimer(); toggleCanvasVisibility()
+                }
+                true
+            }
         }
 
         view.findViewById<ImageView>(R.id.btn_undo)?.setOnClickListener {

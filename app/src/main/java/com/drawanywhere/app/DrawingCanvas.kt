@@ -299,7 +299,7 @@ class DrawingCanvas(context: Context) : View(context) {
     private fun buildStarPath(rect: RectF): Path {
         val cx = rect.centerX(); val cy = rect.centerY()
         val outerR = min(rect.width(), rect.height()) / 2f
-        val innerR = outerR * 0.42f
+        val innerR = outerR * 0.382f  // ✅ نسبة النجمة الخماسية الكلاسيكية — رأس أحد وشكل أنضف
         val path = Path()
         for (i in 0 until 10) {
             val r = if (i % 2 == 0) outerR else innerR
@@ -328,13 +328,20 @@ class DrawingCanvas(context: Context) : View(context) {
             val end = pts.last()
             val prev = pts[pts.size - 2]
             val angle = atan2((end.y - prev.y).toDouble(), (end.x - prev.x).toDouble()).toFloat()
-            val headLen = (s.strokeWidth * 3.2f).coerceIn(14f, 40f)
-            val headAngle = Math.toRadians(28.0).toFloat()
+            // ✅ رأس سهم بتجويف خلفي (concave) بدل مثلث بسيط — شكل أحد وأكثر احترافية
+            val headLen = (s.strokeWidth * 3.6f).coerceIn(16f, 46f)
+            val headAngle = Math.toRadians(24.0).toFloat()
+            val backX = end.x - headLen * cos(angle)
+            val backY = end.y - headLen * sin(angle)
             val x1 = end.x - headLen * cos(angle - headAngle)
             val y1 = end.y - headLen * sin(angle - headAngle)
             val x2 = end.x - headLen * cos(angle + headAngle)
             val y2 = end.y - headLen * sin(angle + headAngle)
-            val headPath = Path().apply { moveTo(end.x, end.y); lineTo(x1, y1); lineTo(x2, y2); close() }
+            val notchX = backX + headLen * 0.4f * cos(angle)
+            val notchY = backY + headLen * 0.4f * sin(angle)
+            val headPath = Path().apply {
+                moveTo(end.x, end.y); lineTo(x1, y1); lineTo(notchX, notchY); lineTo(x2, y2); close()
+            }
             fillPaint.color = s.color; fillPaint.alpha = s.opacity
             cvs.drawPath(headPath, fillPaint)
         }
